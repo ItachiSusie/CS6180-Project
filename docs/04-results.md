@@ -1,16 +1,27 @@
 # 最终结果
 
+## 0. 排行榜成绩（截至 2026-12-09）
+
+参赛队名：**uchihasusie**（Codabench 主页：https://www.codabench.org/user/uchihasusie/ ）
+
+| 任务 | 名次 | 参赛人数 | 排行榜链接 |
+| --- | --- | --- | --- |
+| Task 1 风险等级 | **13** | 98 | https://www.codabench.org/competitions/18508/#/results-tab |
+| Task 2a 危害领域 | **3** | 61 | https://www.codabench.org/competitions/18509/#/results-tab |
+| Task 2b 风险驱动因素 | **7** | 60 | https://www.codabench.org/competitions/18510/#/results-tab |
+
+三个任务各自是一个独立的 Codabench 比赛，所以有三个不同的排行榜链接。之后还会继续调整。
+
 ## 1. 提交到 AgentRisk 排行榜的配置
 
-| 任务 | 指标 | dev 分数 | 运行目录（`results/` 下） | 模型 | 方法 | 排行榜名次（截至 2026-12-09） |
-| --- | --- | --- | --- | --- | --- | --- |
-| Task 1 风险等级 | MAE↓ | **0.1538** | `deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303` | `deepseek-flash` | 单任务指令 + 判断依据 + BM25 检索 20 条示例（基线阶段的配置） | [13 / 98](https://www.codabench.org/competitions/18508/#/results-tab) |
-| Task 2a 危害领域 | Mean Jaccard↑ | **0.9149** | `deepseek-v4.1-flash-1017-openrouter/task2a/few-shot-tfidf-k10-domains-v4-sevgate-either/20261209-054532` | DeepSeek v4.1 flash（OpenRouter） | 官方定义 + 归纳惯例的 `domains_v4` + TF-IDF 检索 10 条 + Task 1 把关 | [3 / 61](https://www.codabench.org/competitions/18509/#/results-tab) |
-| Task 2b 风险驱动因素 | Mean Jaccard↑ | **0.8252** | `deepseek-flash/task2b/few-shot-bm25-k10-facts-v4/20261126-091816` | `deepseek-flash` | facts 格式 + 官方定义 + 编码手册 + BM25 检索 10 条 | [7 / 60](https://www.codabench.org/competitions/18510/#/results-tab) |
+| 任务 | 指标 | dev 分数 | 运行目录（`results/` 下） | 模型 | 方法 |
+| --- | --- | --- | --- | --- | --- |
+| Task 1 风险等级 | MAE↓ | **0.1538** | `deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303` | `deepseek-flash` | 单任务指令 + 判断依据 + BM25 检索 20 条示例（基线阶段的配置） |
+| Task 2a 危害领域 | Mean Jaccard↑ | **0.9149** | `deepseek-v4.1-flash-1017-openrouter/task2a/few-shot-tfidf-k10-domains-v4-sevgate-either/20261209-054532` | DeepSeek v4.1 flash（OpenRouter） | 官方定义 + 归纳惯例的 `domains_v4` + TF-IDF 检索 10 条 + Task 1 把关 |
+| Task 2b 风险驱动因素 | Mean Jaccard↑ | **0.8252** | `deepseek-flash/task2b/few-shot-bm25-k10-facts-v4/20261126-091816` | `deepseek-flash` | facts 格式 + 官方定义 + 编码手册 + BM25 检索 10 条 |
 
 - 每个分数都可以复算：`python src/evaluate.py results/<上表目录>`。
 - `deepseek-flash` 是 DeepSeek 官方 API 上的 flash 模型（temperature 0，关闭思考模式，见 `src/run.py`）；DeepSeek v4.1 flash 是 `deepseek/deepseek-v4.1-flash-1017`，经 OpenRouter 调用、路由到 DeepInfra（见 `harness/llm.py`）。
-- 排行榜名次写的是「名次 / 参赛人数」，截至 2026-12-09；队名 [uchihasusie](https://www.codabench.org/user/uchihasusie/)，可以点链接在 Codabench 上核对。
 - dev 分数是开发反馈，不是泛化成绩：三项配置都经过在 dev 上的选择，偏乐观（各自的说明见 [03-final-methods/](03-final-methods/)）。
 
 ## 2. 和基线比
