@@ -26,7 +26,7 @@ flowchart LR
 
 **阶段一：基线（期中汇报内容）。** 用 `deepseek-flash` 在 dev 上系统比较了 zero-shot 与 few-shot、随机与 BM25 检索示例、k=3/5/10/20、「只给标签」与「先写判断依据再给标签」、多任务联合预测与单任务预测。结论：检索示例最有效；拆成单任务、让模型先写依据能压住 Task 1 的高估。Task 1 的最好配置（单任务 + 判断依据 + BM25 检索 20 条示例，MAE 0.154）在这一阶段就出现了，并一直保留到最终提交。→ [docs/01-baseline/](docs/01-baseline/)
 
-**阶段二：Trace2Skill。** 借鉴 Trace2Skill 论文（从执行轨迹的错例里归纳规则，写回 skill 文件），我们在训练集上收集错例、逐条归因、合并成规则、写回 zero-shot 指令。三轮、8 套规则，dev 上没有一套显著变好：Task 1 和一个多任务版本显著变差，Task 2a 小幅变好但在噪声内，加在 few-shot 上零增量。→ [docs/02-trace2skill/03-what-we-ran.md](docs/02-trace2skill/03-what-we-ran.md)
+**阶段二：Trace2Skill。** 借鉴 [Trace2Skill 论文](https://arxiv.org/abs/2603.25158v5)（从执行轨迹的错例里归纳规则，写回 skill 文件），我们在训练集上收集错例、逐条归因、合并成规则、写回 zero-shot 指令。三轮、8 套规则，dev 上没有一套显著变好：Task 1 和一个多任务版本显著变差，Task 2a 小幅变好但在噪声内，加在 few-shot 上零增量。→ [docs/02-trace2skill/03-what-we-ran.md](docs/02-trace2skill/03-what-we-ran.md)
 
 **阶段三：分析为什么没成。** 让归因模型读模型自己写的判断依据后发现：Task 1 的错例 82% 是读证据读错或漏读，不是指令缺规则；从错例学来的规则只看得到「该判高却判低」的一侧，把 Task 1 推回了高估；规则和检索示例表达的是同一件事；107 条的验证集挑不出真收益；而 Task 2a/2b 的错例一半以上是「标签定义分不开」，起点指令里却根本没有官方定义。→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)
 
@@ -65,7 +65,6 @@ flowchart LR
 | `data/` | 数据版本（`MANIFEST.json`）、few-shot 选择文件（`fewshot/`）、train 的切分（`splits/`）、官方 starting kit（`official/`）；原始数据在 `data/raw/`，不提交 |
 | `results/` | 每次运行一个目录：`results/<模型>/<任务>/<实验名>/<run_id>/`，见 [results/README.md](results/README.md)；Trace2Skill 和编码手册的归因材料在 `results/analysis/` |
 | `tests/` | 单元测试（离线，不调用 API） |
-| `Trace2Skill.pdf` | Trace2Skill 论文 |
 
 ## 分工
 

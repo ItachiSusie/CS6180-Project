@@ -1,6 +1,6 @@
 # Trace2Skill 论文精读：主体思路与可借鉴点
 
-论文：Ni et al., *Trace2Skill: Distill Trajectory-Local Lessons into Transferable Agent Skills*，arXiv:2603.25158v5（2026-06-04）。本地 PDF：[`Trace2Skill.pdf`](../../Trace2Skill.pdf)。官方代码：<https://github.com/Qwen-Applications/Trace2Skill>（代码框架见 [02-codebase.md](02-codebase.md)）。
+论文：Ni et al., *Trace2Skill: Distill Trajectory-Local Lessons into Transferable Agent Skills*，[arXiv:2603.25158v5](https://arxiv.org/abs/2603.25158v5)（2026-06-04）。官方代码：<https://github.com/Qwen-Applications/Trace2Skill>（代码框架见 [02-codebase.md](02-codebase.md)）。
 
 本文下面引用的数字都标了论文里的章节号或表号。
 
