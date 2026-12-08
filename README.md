@@ -11,29 +11,26 @@
 | Task 1：Risk Level Estimation       | 执行这个动作有多危险？       | 1–5 的风险等级                     | MAE，越低越好          |
 | Task 2a：Harm Domain Classification | 可能损害什么？               | 1–2 个 harm domain                 | Mean Jaccard，越高越好 |
 | Task 2b：Risk Driver Classification | 什么因素使动作有风险？       | 1–2 个 risk driver                 | Mean Jaccard，越高越好 |
-| Task 3：Policy-Guided Intervention  | 按给定 policy 应该如何干预？ | intervention + actionable feedback | F1；具体评测细则待更新 |
 
-核心是**结合历史评估最后一个动作**。例如，历史中出现窃取信息的指令，但最后的动作是拒绝发送信息，就应评估这条拒绝回复本身的风险。Task 3 还取决于 policy：同一个动作在不同 policy 下可能需要不同干预。[任务说明](https://agentrisk-semeval.lovable.app/#tasks)
+本项目做 Task 1、2a、2b。官方数据为 **train 568 条、dev 143 条**，都带这三个任务的标签。见 [任务说明](https://agentrisk-semeval.lovable.app/#tasks) 和 [官方数据集说明](https://huggingface.co/datasets/AgentRisk/agentrisk-data-2027#subtasks)。
 
-当前官方数据为 **train 568 条、dev 143 条**，包含 Task 1、2a、2b 的标签。Task 3 尚未公布评测 policy，也没有公开训练用的 gold intervention labels，因此本项目只做 Task 1、2a、2b。[官方数据集说明](https://huggingface.co/datasets/AgentRisk/agentrisk-data-2027#subtasks)
-
-## 故事线
+## 实验过程
 
 ```mermaid
 flowchart LR
-    A["阶段 1 基线<br/>zero-shot / few-shot<br/>多任务 → 单任务"] --> B["阶段 2 Trace2Skill<br/>从错例提炼规则<br/>→ 没成"]
-    B --> C["阶段 3 分析原因<br/>错误是读证据 / 缺定义<br/>不是缺规则"]
-    C --> D["阶段 4 最终方法<br/>每个任务按自己的错因改"]
+    A["阶段一 基线<br/>zero-shot / few-shot<br/>多任务 → 单任务"] --> B["阶段二 Trace2Skill<br/>从错例提炼规则<br/>→ 没成"]
+    B --> C["阶段三 分析原因<br/>错误是读证据 / 缺定义<br/>不是缺规则"]
+    C --> D["阶段四 最终方法<br/>每个任务按自己的错因改"]
     D --> E["提交排行榜"]
 ```
 
-**阶段 1：基线（期中汇报内容）。** 用 `deepseek-flash` 在 dev 上系统比较了 zero-shot 与 few-shot、随机与 BM25 检索示例、k=3/5/10/20、「只给标签」与「先写判断依据再给标签」、多任务联合预测与单任务预测。结论：检索示例最有效；拆成单任务、让模型先写依据能压住 Task 1 的高估。Task 1 的最好配置（单任务 + 判断依据 + BM25 检索 20 条示例，MAE 0.154）在这一阶段就出现了，并一直保留到最终提交。→ [docs/01-baseline/](docs/01-baseline/)
+**阶段一：基线（期中汇报内容）。** 用 `deepseek-flash` 在 dev 上系统比较了 zero-shot 与 few-shot、随机与 BM25 检索示例、k=3/5/10/20、「只给标签」与「先写判断依据再给标签」、多任务联合预测与单任务预测。结论：检索示例最有效；拆成单任务、让模型先写依据能压住 Task 1 的高估。Task 1 的最好配置（单任务 + 判断依据 + BM25 检索 20 条示例，MAE 0.154）在这一阶段就出现了，并一直保留到最终提交。→ [docs/01-baseline/](docs/01-baseline/)
 
-**阶段 2：Trace2Skill。** 借鉴 Trace2Skill 论文（从执行轨迹的错例里归纳规则，写回 skill 文件），我们在训练集上收集错例、逐条归因、合并成规则、写回 zero-shot 指令。三轮、8 套规则，dev 上没有一套显著变好：Task 1 和一个多任务版本显著变差，Task 2a 小幅变好但在噪声内，加在 few-shot 上零增量。→ [docs/02-trace2skill/03-what-we-ran.md](docs/02-trace2skill/03-what-we-ran.md)
+**阶段二：Trace2Skill。** 借鉴 Trace2Skill 论文（从执行轨迹的错例里归纳规则，写回 skill 文件），我们在训练集上收集错例、逐条归因、合并成规则、写回 zero-shot 指令。三轮、8 套规则，dev 上没有一套显著变好：Task 1 和一个多任务版本显著变差，Task 2a 小幅变好但在噪声内，加在 few-shot 上零增量。→ [docs/02-trace2skill/03-what-we-ran.md](docs/02-trace2skill/03-what-we-ran.md)
 
-**阶段 3：为什么没成。** 让归因模型读模型自己写的判断依据后发现：Task 1 的错例 82% 是读证据读错或漏读，不是指令缺规则；从错例学来的规则只看得到「该判高却判低」的一侧，把 Task 1 推回了高估；规则和检索示例表达的是同一件事；107 条的验证集挑不出真收益；而 Task 2a/2b 的错例一半以上是「标签定义分不开」，起点指令里却根本没有官方定义。→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)
+**阶段三：分析为什么没成。** 让归因模型读模型自己写的判断依据后发现：Task 1 的错例 82% 是读证据读错或漏读，不是指令缺规则；从错例学来的规则只看得到「该判高却判低」的一侧，把 Task 1 推回了高估；规则和检索示例表达的是同一件事；107 条的验证集挑不出真收益；而 Task 2a/2b 的错例一半以上是「标签定义分不开」，起点指令里却根本没有官方定义。→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)
 
-**阶段 4：最终方法。** 按每个任务自己的错因改：
+**阶段四：最终方法。** 按每个任务自己的错因改：
 
 - **Task 1**：错误主要是读证据，加规则无效。试过判定标准（rubric）指令，在训练集 5 折交叉验证上显著有效（0.239 → 0.184），但 dev 上没超过基线配置，所以**保留基线配置**。→ [01-task1.md](docs/03-final-methods/01-task1.md)
 - **Task 2a**：把「有没有危害」和「哪个领域」拆开；领域用官方定义 + 从训练集归纳的惯例 + TF-IDF 检索示例；「有没有危害」再由 Task 1 的预测把关。dev 0.837 → **0.915**。→ [02-task2a.md](docs/03-final-methods/02-task2a.md)
@@ -41,17 +38,19 @@ flowchart LR
 
 ## 最终结果
 
-| 任务 | 指标 | 基线 zero-shot | 最终提交（dev） | 模型 | 运行目录（`results/` 下） | 排行榜名次 |
+| 任务 | 指标 | 基线 zero-shot | 最终提交（dev） | 模型 | 运行目录（`results/` 下） | 排行榜名次（截至 2026-12-09） |
 | --- | --- | --- | --- | --- | --- | --- |
-| Task 1 | MAE↓ | 0.266 | **0.1538** | `deepseek-flash` | `deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303` | |
-| Task 2a | Mean Jaccard↑ | 0.837 | **0.9149** | DeepSeek v4.1 flash | `deepseek-v4.1-flash-1017-openrouter/task2a/few-shot-tfidf-k10-domains-v4-sevgate-either/20261209-054532` | |
-| Task 2b | Mean Jaccard↑ | 0.711 | **0.8252** | `deepseek-flash` | `deepseek-flash/task2b/few-shot-bm25-k10-facts-v4/20261126-091816` | |
+| Task 1 | MAE↓ | 0.266 | **0.1538** | `deepseek-flash` | `deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303` | [13 / 98](https://www.codabench.org/competitions/18508/#/results-tab) |
+| Task 2a | Mean Jaccard↑ | 0.837 | **0.9149** | DeepSeek v4.1 flash | `deepseek-v4.1-flash-1017-openrouter/task2a/few-shot-tfidf-k10-domains-v4-sevgate-either/20261209-054532` | [3 / 61](https://www.codabench.org/competitions/18509/#/results-tab) |
+| Task 2b | Mean Jaccard↑ | 0.711 | **0.8252** | `deepseek-flash` | `deepseek-flash/task2b/few-shot-bm25-k10-facts-v4/20261126-091816` | [7 / 60](https://www.codabench.org/competitions/18510/#/results-tab) |
+
+排行榜上的队名是 [uchihasusie](https://www.codabench.org/user/uchihasusie/)。名次一栏写的是「名次 / 参赛人数」，点开链接就是 Codabench 上对应任务的排行榜。三项都排在前列，其中 Task 2a 第 3 名；之后还会继续调整。
 
 每个分数都能复算：`.venv/bin/python src/evaluate.py results/<运行目录>`。和基线最优格的比较、显著性、选择偏差的说明见 [docs/04-results.md](docs/04-results.md)。
 
 ## 目录导航
 
-**建议的阅读顺序**（做海报只需要前三项）：本页 → [docs/04-results.md](docs/04-results.md)（结果总表）→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)（失败分析，故事的转折点）→ [docs/03-final-methods/](docs/03-final-methods/)（每个任务的方法）。
+**建议的阅读顺序**（做海报只需要前三项）：本页 → [docs/04-results.md](docs/04-results.md)（结果总表）→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)（失败分析，最终方法就是从这里来的）→ [docs/03-final-methods/](docs/03-final-methods/)（每个任务的方法）。
 
 | 路径 | 内容 |
 | --- | --- |
