@@ -33,6 +33,9 @@ def main():
     # runs written before single-task support have no "task" key and are joint predictions
     task = config.get("task", "multi")
     golds = {r["example_id"]: r for r in load_jsonl(ROOT / config["data_file"])}
+    # harness/ runs: calibration cases written into the prompt are not scored (the model has seen their labels)
+    for eid in config.get("excluded_ids", []):
+        golds.pop(eid, None)
 
     preds = {}
     for rec in load_jsonl(run_dir / "predictions.jsonl"):
@@ -49,11 +52,16 @@ def main():
 
     metrics = compute_metrics(preds, golds, task)
     complete = metrics["n_failed"] == 0
-    # raw_responses.jsonl is committed with every run; the few runs that lack it (their raw log was
-    # never committed) still get their scores recomputed, with token usage carried over from metrics.json
+    # src/run.py runs commit raw_responses.jsonl; harness/ runs keep each model answer in details.jsonl and
+    # the token totals in report.json. Runs that have neither take token usage from an earlier metrics.json.
     raw_path, old_path = run_dir / "raw_responses.jsonl", run_dir / "metrics.json"
+    report_path = run_dir / "report.json"
     if raw_path.exists():
         tokens = token_usage(load_jsonl(raw_path))
+    elif report_path.exists():
+        usage = json.loads(report_path.read_text())["usage"]
+        tokens = {"calls": usage["calls"], "prompt_tokens": usage["input_tokens"],
+                  "completion_tokens": usage["output_tokens"], "from_cache": usage["from_cache"]}
     elif old_path.exists():
         tokens = json.loads(old_path.read_text())["tokens"]
     else:
@@ -67,6 +75,8 @@ def main():
     )
     if task != "multi":
         metrics["task"] = task
+    if config.get("excluded_ids"):
+        metrics["n_excluded"] = len(config["excluded_ids"])
     if not complete:
         metrics["note"] = "diagnostic only: not every sample has a valid prediction"
 

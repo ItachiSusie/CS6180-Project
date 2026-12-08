@@ -26,7 +26,7 @@ def load_spec(version, task="multi"):
     """Multi-task specs live in prompts/; single-task specs in prompts/single/<task>/.
 
     File names use underscores, command-line versions use hyphens (answer-v1 ->
-    few_shot_answer_v1.json). See docs/single-task/00-common.md section 3.4.
+    few_shot_answer_v1.json). See docs/01-baseline/single-task/00-common.md section 3.4.
     """
     base = ROOT / "prompts" if task == "multi" else ROOT / "prompts" / "single" / task
     path = base / f"few_shot_{version.replace('-', '_')}.json"

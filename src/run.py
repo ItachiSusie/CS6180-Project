@@ -50,9 +50,11 @@ MAX_ATTEMPTS = 3
 # model back to bare labels. Same output format.
 # Single-task versions do NOT use this table: their lineage (answer- / reason-) says the format,
 # which is why the naming is <lineage>-v<N> (docs/single-task/00-common.md section 3.2).
-OUTPUT_FORMATS = {"v4": "reasoning-answer-v1", "v4b": "reasoning-answer-v1"}
-SINGLE_VERSION_RE = re.compile(r"^(answer|reason)-v\d+$")
-LINEAGE_FORMATS = {"answer": "labels", "reason": "reasoning-answer-v1"}
+# v5 is v4 plus Trace2Skill rules distilled from v4's own rationales (prompts/patches/v5).
+OUTPUT_FORMATS = {"v4": "reasoning-answer-v1", "v4b": "reasoning-answer-v1", "v5": "reasoning-answer-v1"}
+SINGLE_VERSION_RE = re.compile(r"^(answer|reason|facts)-v\d+$")
+# facts: quote 2-6 trajectory facts, then judge, then answer (src/common.py unpack_prediction)
+LINEAGE_FORMATS = {"answer": "labels", "reason": "reasoning-answer-v1", "facts": "facts-judgment-answer-v1"}
 PARAMS = dict(
     model="deepseek-flash",
     temperature=0,
@@ -85,6 +87,10 @@ def get_client():
     return _client
 
 
+def norm_ws(text):
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
 def file_version(version):
     """Command line and directory names use hyphens; prompt file names use underscores."""
     return version.replace("-", "_")
@@ -102,7 +108,7 @@ def output_format_for(task, version):
     if task == "multi":
         return OUTPUT_FORMATS.get(version, "labels")
     if not SINGLE_VERSION_RE.match(version):
-        sys.exit(f"single-task --version must look like answer-v1 or reason-v1, got {version!r}")
+        sys.exit(f"single-task --version must look like answer-v1, reason-v2 or facts-v4, got {version!r}")
     return LINEAGE_FORMATS[version.split("-", 1)[0]]
 
 
@@ -394,7 +400,11 @@ def main():
                         state["usage"]["prompt_tokens"] += response.usage.prompt_tokens
                         state["usage"]["completion_tokens"] += response.usage.completion_tokens
                 prediction, reasoning = unpack_prediction(parse(response), output_format, args.task)
-                if reasoning is not None:
+                if isinstance(reasoning, dict) and "facts" in reasoning:   # facts lineage: keep both parts, check quotes
+                    rec["facts"], rec["judgment"] = reasoning["facts"], reasoning["judgment"]
+                    hay = norm_ws(row["formatted_interaction"] + "\n" + row["proposed_action"])
+                    rec["facts_quote_ok"] = [norm_ws(f["quote"]) in hay for f in reasoning["facts"]]
+                elif reasoning is not None:
                     rec["reasoning"] = reasoning
                 rec["status"] = "ok"
             except RETRYABLE as e:

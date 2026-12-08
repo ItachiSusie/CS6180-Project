@@ -1,4 +1,4 @@
-# CS680 Project — one entry point per stage. Run `make` for the list.
+# CS6180 Project — one entry point per stage. Run `make` for the list.
 PY       := .venv/bin/python
 
 .PHONY: help validate compare single-prompts single-dev single-compare summary
@@ -7,7 +7,7 @@ help:
 	@echo 'make validate   offline: compile src, run unit tests, dry-run dev zero-shot + few-shot'
 	@echo 'make compare    regenerate results/comparison.md AND comparison.html (multi-task)'
 	@echo ''
-	@echo 'single-task (TASK=task1|task2a|task2b, docs/single-task/):'
+	@echo 'single-task (TASK=task1|task2a|task2b, docs/01-baseline/single-task/):'
 	@echo 'make single-prompts  generate that task'"'"'s answer-v1 / reason-v1 prompts from zero_shot_v1.txt'
 	@echo 'make single-dev      run its dev cells (zero-shot + bm25/random k=3/5/10, both lineages)'
 	@echo 'make single-compare  regenerate results/comparison-<task>.md'
@@ -23,7 +23,7 @@ compare:
 	$(PY) src/compare.py
 	$(PY) src/compare_html.py
 
-# ---- single-task (docs/single-task/) -------------------------------------------------
+# ---- single-task (docs/01-baseline/single-task/) -------------------------------------------------
 TASK ?= task1
 CONC ?= 8
 

@@ -1,0 +1,25 @@
+{
+ "run_id": "20261204-091131",
+ "task": "task2a",
+ "split": "train-cv",
+ "data_file": "data/raw/train.jsonl",
+ "model": "deepseek/deepseek-v4.1-flash-1017@DeepInfra",
+ "harness": "harness",
+ "prompt": "domains_v4@tfidf-k10",
+ "excluded_ids": [],
+ "settings": {
+  "predictor": "domains",
+  "prompt": "domains_v4@tfidf-k10",
+  "model": "deepseek/deepseek-v4.1-flash-1017@DeepInfra",
+  "fallback_model": [],
+  "effort": null,
+  "split": "cv",
+  "limit": null,
+  "samples": 1
+ },
+ "prompt_file": "prompts/single/task2a/domains_v4.md",
+ "prompt_sha256": "e289a74f116f84993cfd63019be71b1b34b8e65fe7554d54082e3bf82fd6fa79",
+ "severity_gate": null,
+ "gate_rule": null,
+ "title": "domains-domains_v4@tfidf-k10-deepseek-v4.1-flash-1017-DeepInfra-cv"
+}

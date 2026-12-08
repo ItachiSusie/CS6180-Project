@@ -1,0 +1,18 @@
+{
+  "n_total": 143,
+  "n_success": 143,
+  "n_failed": 0,
+  "task2b_mean_jaccard": 0.7773892773892774,
+  "run_id": "20261110-032513",
+  "split": "dev",
+  "complete": true,
+  "failed_ids": [],
+  "tokens": {
+    "attempts": 143,
+    "prompt_tokens": 2112127,
+    "completion_tokens": 42890,
+    "prompt_cache_hit_tokens": 2084198,
+    "prompt_cache_miss_tokens": 27929
+  },
+  "task": "task2b"
+}

@@ -1,0 +1,17 @@
+{
+  "n_total": 568,
+  "n_success": 568,
+  "n_failed": 0,
+  "task2a_mean_jaccard": 0.9043427230046948,
+  "run_id": "20261204-091131",
+  "split": "train-cv",
+  "complete": true,
+  "failed_ids": [],
+  "tokens": {
+    "calls": 568,
+    "prompt_tokens": 64211,
+    "completion_tokens": 4418,
+    "from_cache": 564
+  },
+  "task": "task2a"
+}

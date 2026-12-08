@@ -5,7 +5,7 @@ multi-task table's "all three fields correct" column. This stitches the three ru
 SAME configuration back together by example_id and writes a directory that
 `src/evaluate.py` scores exactly like any joint run.
 
-Hard rule (docs/single-task/00-common.md section 4, C11): a sample is kept only if ALL THREE
+Hard rule (docs/01-baseline/single-task/00-common.md section 4, C11): a sample is kept only if ALL THREE
 tasks produced a valid prediction for it. Nothing is ever filled in from the gold labels or
 from a default "safe" label; samples that are incomplete are dropped and listed by id.
 

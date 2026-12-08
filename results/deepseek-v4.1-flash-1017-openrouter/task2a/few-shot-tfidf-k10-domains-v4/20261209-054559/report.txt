@@ -1,0 +1,6 @@
+domains-domains_v4@tfidf-k10-deepseek-v4.1-flash-1017-DeepInfra-dev
+===================================================================
+Jaccard 0.8939   (15.2 points lost over 143 examples)   exact match 0.846 | micro-F1 0.903 | macro-F1 0.811
+safe/risky errors: 7 risky predicted as No Material Harm, 0 safe predicted as risky
+both risky: n=71 mean Jaccard 0.8850 (8.2 points lost)  56 exact, 7 missing a second domain, 4 extra second domain, 4 one right, one wrong
+two-label sets: gold 29, predicted 26

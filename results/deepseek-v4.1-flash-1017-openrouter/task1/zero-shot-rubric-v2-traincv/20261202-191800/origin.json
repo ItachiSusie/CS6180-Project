@@ -1,0 +1,7 @@
+{
+ "run_by": "teammate, on their machine, with harness/ (same code as this repo)",
+ "start": "2026-12-02 19:18",
+ "end": "2026-12-02 19:35",
+ "timezone": "UTC-5",
+ "note": "only predictions and the report were kept; per-example details and the model response cache were not, so this run can be re-scored (src/evaluate.py) but not replayed from cache"
+}

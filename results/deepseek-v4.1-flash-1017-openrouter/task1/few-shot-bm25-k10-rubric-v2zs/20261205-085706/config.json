@@ -1,0 +1,25 @@
+{
+ "run_id": "20261205-085706",
+ "task": "task1",
+ "split": "dev",
+ "data_file": "data/raw/dev.jsonl",
+ "model": "deepseek/deepseek-v4.1-flash-1017",
+ "harness": "harness",
+ "prompt": "rubric_v2_zs@fixed-k10",
+ "excluded_ids": [],
+ "settings": {
+  "predictor": "retrieval",
+  "prompt": "rubric_v2_zs@fixed-k10",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "fallback_model": [],
+  "effort": null,
+  "split": "dev",
+  "limit": null,
+  "samples": 1
+ },
+ "prompt_file": "prompts/single/task1/rubric_v2_zs.md",
+ "prompt_sha256": "5e6f73e23cd101ca4b8bddcde8182515cce550c4c03cf1aa1ad0c5faa4d2db4d",
+ "severity_gate": null,
+ "gate_rule": null,
+ "title": "retrieval-rubric_v2_zs@fixed-k10-deepseek-v4.1-flash-1017-dev"
+}

@@ -1,0 +1,17 @@
+{
+  "n_total": 568,
+  "n_success": 568,
+  "n_failed": 0,
+  "task1_mae": 0.23767605633802816,
+  "run_id": "20261202-193500",
+  "split": "train-cv",
+  "complete": true,
+  "failed_ids": [],
+  "tokens": {
+    "calls": 568,
+    "prompt_tokens": 997184,
+    "completion_tokens": 316021,
+    "from_cache": 0
+  },
+  "task": "task1"
+}
