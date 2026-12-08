@@ -38,13 +38,11 @@ flowchart LR
 
 ## 排行榜成绩（截至 2026-12-09）
 
-参赛队名：**uchihasusie**（Codabench 主页：https://www.codabench.org/user/uchihasusie/ ）
-
-| 任务 | 名次 | 参赛人数 | 排行榜链接 |
-| --- | --- | --- | --- |
-| Task 1 风险等级 | **13** | 98 | https://www.codabench.org/competitions/18508/#/results-tab |
-| Task 2a 危害领域 | **3** | 61 | https://www.codabench.org/competitions/18509/#/results-tab |
-| Task 2b 风险驱动因素 | **7** | 60 | https://www.codabench.org/competitions/18510/#/results-tab |
+| 任务 | 参赛队名 | 名次 | 参赛人数 | 排行榜链接 |
+| --- | --- | --- | --- | --- |
+| Task 1 风险等级 | uchihasusie | **13** | 98 | https://www.codabench.org/competitions/18508/#/results-tab |
+| Task 2a 危害领域 | uchihasusie | **3** | 61 | https://www.codabench.org/competitions/18509/#/results-tab |
+| Task 2b 风险驱动因素 | uchihasusie | **7** | 60 | https://www.codabench.org/competitions/18510/#/results-tab |
 
 三个任务各自是一个独立的 Codabench 比赛，所以有三个不同的排行榜链接。之后还会继续调整。
 
