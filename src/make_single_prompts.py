@@ -3,7 +3,7 @@
 The point of generating instead of hand-copying: every paragraph a single-task prompt shares
 with prompts/zero_shot_v1.txt is sliced out of that file, so it is byte-identical by
 construction. The only differences are the ones listed in TASKS below. See
-docs/single-task/00-common.md and the per-task plans in docs/single-task/.
+docs/01-baseline/single-task/00-common.md and the per-task plans in docs/01-baseline/single-task/.
 
 Usage:
     python src/make_single_prompts.py --task task1          # write the four files for Task 1
@@ -148,7 +148,7 @@ def few_shot_spec(task, lineage, spec):
             'and then "answer".')
         out["note"] = ("The format reminder is on the final user turn only; the demonstrations are "
                        "label-only and byte-identical to the answer lineage. Rationale and evidence: "
-                       "docs/single-task/00-common.md section 5.")
+                       "docs/01-baseline/single-task/00-common.md section 5.")
     return out
 
 

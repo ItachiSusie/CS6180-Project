@@ -1,0 +1,18 @@
+{
+  "n_total": 553,
+  "n_success": 553,
+  "n_failed": 0,
+  "task1_mae": 0.1844484629294756,
+  "run_id": "20261202-191800",
+  "split": "train-cv",
+  "complete": true,
+  "failed_ids": [],
+  "tokens": {
+    "calls": 553,
+    "prompt_tokens": 2025572,
+    "completion_tokens": 723711,
+    "from_cache": 19
+  },
+  "task": "task1",
+  "n_excluded": 15
+}

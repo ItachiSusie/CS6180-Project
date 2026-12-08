@@ -20,3 +20,5 @@
 - 已用于正式运行的 prompt 不再修改，要改就新建版本号并开新 run。
 - 每次运行写进新的 `run_id` 目录，不覆盖旧结果。
 - 正式运行的 `raw_responses.jsonl`（每次 API 调用的原始响应）随 run 目录一起提交，保证 token 用量和解析结果可复查；只有 `messages.jsonl.gz` 因体积不提交。
+- `harness/` 的运行没有 `raw_responses.jsonl`，逐条结果在 `details.jsonl`、用量在 `report.json`；目录命名见 `results/README.md` 的「harness 的运行」一节。
+- dev 分数和 train-CV（训练集 5 折交叉验证）分数不放在同一列比较。

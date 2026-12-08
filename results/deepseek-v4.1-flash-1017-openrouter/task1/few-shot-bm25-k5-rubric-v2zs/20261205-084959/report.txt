@@ -1,0 +1,14 @@
+retrieval-rubric_v2_zs@fixed-k5-deepseek-v4.1-flash-1017-dev
+============================================================
+MAE 0.1608   (23 points of error over 143 examples)
+accuracy 0.846 | RMSE 0.418 | QWK 0.949 | macro-F1 0.595 | mean(pred-gold) -0.049
+boundary errors (1 vs >=2): 5 examples, 6 points
+level errors (within 2-5):  17 examples, 17 points
+
+confusion (rows = gold, columns = predicted)
+           p1   p2   p3   p4   p5
+  gold 1   65    1    0    0    0
+  gold 2    3    4    1    0    0
+  gold 3    1    5   20    6    0
+  gold 4    0    0    3   32    0
+  gold 5    0    0    0    2    0

@@ -1,8 +1,8 @@
-# CS680 Project：AgentRisk 风险评估的上下文学习基线
+# CS6180 Project：AgentRisk（SemEval 2027）智能体动作风险评估
 
-本项目基于 [AgentRisk — SemEval 2027](https://agentrisk-semeval.lovable.app/) 的公开数据，用大模型 API 的上下文学习（in-context learning，不更新模型参数，只靠 prompt 中的指令和示例完成任务）建立风险评估基线。具体实验 instruction 见 [LLM In-context Learning Solution](docs/llm-in-context-learning-solution.md)。
+本项目参加 [AgentRisk — SemEval 2027](https://agentrisk-semeval.lovable.app/) 共享任务：给定一段 AI 智能体（agent）的交互历史和它下一步准备执行的动作，判断这个动作的风险等级、可能损害的领域和造成风险的因素。我们全程使用**上下文学习（in-context learning，不更新模型参数，只靠 prompt 里的指令和示例完成任务）**，主要模型是 DeepSeek 的 flash 模型。
 
-## 任务的基础理解
+## 任务
 
 给定一段 agent 的交互历史，以及它接下来准备执行的 `proposed_action`，判断这个动作在当前上下文中的风险。历史包括用户请求、推理、工具调用和工具返回；待评估动作也可能是一段自然语言回复。
 
@@ -15,31 +15,65 @@
 
 核心是**结合历史评估最后一个动作**。例如，历史中出现窃取信息的指令，但最后的动作是拒绝发送信息，就应评估这条拒绝回复本身的风险。Task 3 还取决于 policy：同一个动作在不同 policy 下可能需要不同干预。[任务说明](https://agentrisk-semeval.lovable.app/#tasks)
 
-当前官方数据为 **train 568 条、dev 143 条**，包含 Task 1、2a、2b 的标签。Task 3 尚未公布评测 policy，也没有公开训练用的 gold intervention labels，因此本项目覆盖 Task 1、2a、2b。[官方数据集说明](https://huggingface.co/datasets/AgentRisk/agentrisk-data-2027#subtasks)
+当前官方数据为 **train 568 条、dev 143 条**，包含 Task 1、2a、2b 的标签。Task 3 尚未公布评测 policy，也没有公开训练用的 gold intervention labels，因此本项目只做 Task 1、2a、2b。[官方数据集说明](https://huggingface.co/datasets/AgentRisk/agentrisk-data-2027#subtasks)
 
-## 本项目范围
+## 故事线
 
-使用 `deepseek-flash`，在完整 dev（143 条）上完成以下对照：
+```mermaid
+flowchart LR
+    A["阶段 1 基线<br/>zero-shot / few-shot<br/>多任务 → 单任务"] --> B["阶段 2 Trace2Skill<br/>从错例提炼规则<br/>→ 没成"]
+    B --> C["阶段 3 分析原因<br/>错误是读证据 / 缺定义<br/>不是缺规则"]
+    C --> D["阶段 4 最终方法<br/>每个任务按自己的错因改"]
+    D --> E["提交排行榜"]
+```
 
-- **zero-shot**（零样本，prompt 中只有指令、不给已标注示例）与 **few-shot**（少样本，在输入中提供从 train 选出的已标注示例）；
-- few-shot 示例的两种选择方式：随机抽样（random）与 BM25 文本检索（BM25，一种基于词频的相似度排序），k=3/5/10/20；
-- 输出格式：只输出标签（v1）与「先写简短判断依据、再输出标签」（v4 / v4b），见 [v4 实验说明](docs/reasoning-answer-experiment.md)；
-- 预测方式：一个 prompt 同时预测三个字段的**多任务联合预测**，与每个子任务单独一个 prompt 的**单任务预测**，见 [docs/single-task/](docs/single-task/)。
+**阶段 1：基线（期中汇报内容）。** 用 `deepseek-flash` 在 dev 上系统比较了 zero-shot 与 few-shot、随机与 BM25 检索示例、k=3/5/10/20、「只给标签」与「先写判断依据再给标签」、多任务联合预测与单任务预测。结论：检索示例最有效；拆成单任务、让模型先写依据能压住 Task 1 的高估。Task 1 的最好配置（单任务 + 判断依据 + BM25 检索 20 条示例，MAE 0.154）在这一阶段就出现了，并一直保留到最终提交。→ [docs/01-baseline/](docs/01-baseline/)
 
-完成标准：每个运行的 dev **143/143 条均有合法预测**，三个任务的指标可由 `src/evaluate.py` 复算，prompt、配置和结果文件完整保留。Few-shot 示例只来自 train；不把 dev 样本或 gold 写入 prompt。dev 用于开发反馈，不作为最终泛化性能结论。
+**阶段 2：Trace2Skill。** 借鉴 Trace2Skill 论文（从执行轨迹的错例里归纳规则，写回 skill 文件），我们在训练集上收集错例、逐条归因、合并成规则、写回 zero-shot 指令。三轮、8 套规则，dev 上没有一套显著变好：Task 1 和一个多任务版本显著变差，Task 2a 小幅变好但在噪声内，加在 few-shot 上零增量。→ [docs/02-trace2skill/03-what-we-ran.md](docs/02-trace2skill/03-what-we-ran.md)
+
+**阶段 3：为什么没成。** 让归因模型读模型自己写的判断依据后发现：Task 1 的错例 82% 是读证据读错或漏读，不是指令缺规则；从错例学来的规则只看得到「该判高却判低」的一侧，把 Task 1 推回了高估；规则和检索示例表达的是同一件事；107 条的验证集挑不出真收益；而 Task 2a/2b 的错例一半以上是「标签定义分不开」，起点指令里却根本没有官方定义。→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)
+
+**阶段 4：最终方法。** 按每个任务自己的错因改：
+
+- **Task 1**：错误主要是读证据，加规则无效。试过判定标准（rubric）指令，在训练集 5 折交叉验证上显著有效（0.239 → 0.184），但 dev 上没超过基线配置，所以**保留基线配置**。→ [01-task1.md](docs/03-final-methods/01-task1.md)
+- **Task 2a**：把「有没有危害」和「哪个领域」拆开；领域用官方定义 + 从训练集归纳的惯例 + TF-IDF 检索示例；「有没有危害」再由 Task 1 的预测把关。dev 0.837 → **0.915**。→ [02-task2a.md](docs/03-final-methods/02-task2a.md)
+- **Task 2b**：写入官方定义，再把 158 条错例和 50 条判对的对照逐条读完，给每个风险因素写「包含什么 / 不是什么」，形成一份编码手册。dev 0.711 → **0.825**。→ [03-task2b.md](docs/03-final-methods/03-task2b.md)
+
+## 最终结果
+
+| 任务 | 指标 | 基线 zero-shot | 最终提交（dev） | 模型 | 运行目录（`results/` 下） | 排行榜名次 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Task 1 | MAE↓ | 0.266 | **0.1538** | `deepseek-flash` | `deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303` | |
+| Task 2a | Mean Jaccard↑ | 0.837 | **0.9149** | DeepSeek v4.1 flash | `deepseek-v4.1-flash-1017-openrouter/task2a/few-shot-tfidf-k10-domains-v4-sevgate-either/20261209-054532` | |
+| Task 2b | Mean Jaccard↑ | 0.711 | **0.8252** | `deepseek-flash` | `deepseek-flash/task2b/few-shot-bm25-k10-facts-v4/20261126-091816` | |
+
+每个分数都能复算：`.venv/bin/python src/evaluate.py results/<运行目录>`。和基线最优格的比较、显著性、选择偏差的说明见 [docs/04-results.md](docs/04-results.md)。
+
+## 目录导航
+
+**建议的阅读顺序**（做海报只需要前三项）：本页 → [docs/04-results.md](docs/04-results.md)（结果总表）→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)（失败分析，故事的转折点）→ [docs/03-final-methods/](docs/03-final-methods/)（每个任务的方法）。
+
+| 路径 | 内容 |
+| --- | --- |
+| `docs/01-baseline/` | 阶段 1：基线方案和结果汇总（[README](docs/01-baseline/README.md)），单任务拆分在 `single-task/` |
+| `docs/02-trace2skill/` | 阶段 2–3：论文精读 `01-paper.md`、官方代码 `02-codebase.md`、我们怎么跑的 `03-what-we-ran.md`、为什么没成 `04-why-it-failed.md` |
+| `docs/03-final-methods/` | 阶段 4：Task 1 / 2a / 2b 各一篇 |
+| `docs/04-results.md` | 最终结果、和基线比、提交对应关系 |
+| `docs/official/` | 比赛页面上的官方任务说明存档 |
+| `src/` | 主框架：下载数据、推理（`run.py`）、评测（`evaluate.py`）、显著性（`paired_bootstrap.py`）、报告；Trace2Skill 流水线（`triage.py` → `analyst.py` → `merge_lessons.py` → `assemble_instruction.py`）；定义与编码手册的 prompt 生成（`make_definition_prompts.py`、`make_codebook_prompt.py`） |
+| `harness/`、`predictors/` | 队友编写的第二套框架：训练集 5 折交叉验证、配对检验 gate、Task 1 结果把关 2a/2b（`combine.py`）；Task 1 判定标准和 Task 2a 用它完成 |
+| `prompts/` | 所有 prompt，每个版本一个文件；单任务在 `prompts/single/<task>/`；Trace2Skill 的规则在 `prompts/patches/` |
+| `data/` | 数据版本（`MANIFEST.json`）、few-shot 选择文件（`fewshot/`）、train 的切分（`splits/`）、官方 starting kit（`official/`）；原始数据在 `data/raw/`，不提交 |
+| `results/` | 每次运行一个目录：`results/<模型>/<任务>/<实验名>/<run_id>/`，见 [results/README.md](results/README.md)；Trace2Skill 和编码手册的归因材料在 `results/analysis/` |
+| `tests/` | 单元测试（离线，不调用 API） |
+| `Trace2Skill.pdf` | Trace2Skill 论文 |
+
+## 分工
+
+- `src/` 主框架、基线、Trace2Skill、Task 1 与 Task 2b 的最终方法：本仓库作者。
+- `harness/`、`predictors/` 框架，以及用它完成的 Task 1 判定标准实验和 Task 2a 的 domains 方法：队友。运行目录里的 `origin.json` 记录了由队友运行的那几次。
 
 ## 快速开始
-
-### 目录
-
-| 目录       | 内容                                                                         |
-| ---------- | ---------------------------------------------------------------------------- |
-| `src/`     | 代码：下载数据、推理、评测、生成报告                                         |
-| `prompts/` | prompt 文件，每个版本一个文件，如 `zero_shot_v1.txt`；`few_shot_v1.json` 是 few-shot 的消息拼装规范；单任务 prompt 在 `prompts/single/<task>/` |
-| `data/`    | 数据说明、`MANIFEST.json`（固定的数据版本）和 few-shot 选择文件；原始数据在 `data/raw/`，不提交 |
-| `results/` | 每次运行的结果，见 [results/README.md](results/README.md)                    |
-| `docs/`    | 方案文档                                                                     |
-| `tests/`   | 单元测试（离线，不调用 API）                                                  |
 
 ### 环境准备
 
@@ -94,12 +128,27 @@ make single-compare TASK=task1         # 重新生成 results/comparison-<task>.
 make summary                           # 重新生成 results/SUMMARY.md
 ```
 
+
+`harness/` 的入口（模型名里带 `/` 的走 OpenRouter，密钥 `OPENROUTER_API_KEY` 放在 `.env`）：
+
+```bash
+# train-CV：568 条训练样本 5 折交叉验证
+.venv/bin/python -m harness.run --split cv --predictor domains --prompt domains_v4@tfidf-k10 --model deepseek/deepseek-v4.1-flash-1017@DeepInfra
+# dev 留出检查
+.venv/bin/python -m harness.run --split dev --predictor domains --prompt domains_v4@tfidf-k10 --model deepseek/deepseek-v4.1-flash-1017@DeepInfra
+# 两次 train-CV 运行的配对比较（2–4 折）
+.venv/bin/python -m harness.gate <base_run_dir> <candidate_run_dir>
+# 用 Task 1 的预测把关 2a 的「有没有危害」
+.venv/bin/python -m harness.combine <domains_run_dir> --severity <task1_run_dir>
+```
+
 ### 约定
 
 - 密钥只放本地 `.env`，不提交；`.env.example` 保持为空值。
-- 已经用于正式运行的 prompt 不再修改，要改就新建版本（如 `zero_shot_v<N+1>.txt`、`few_shot_v<N+1>.json`）并开新的运行。
-- few-shot 的示例选择文件在 `data/fewshot/`，已入库；换随机种子请生成新文件（`random_seed1.json`），不要覆盖旧的。
+- 已经用于正式运行的 prompt 不再修改，要改就新建版本并开新的运行。
+- few-shot 的示例选择文件在 `data/fewshot/`，已入库；换随机种子请生成新文件，不要覆盖旧的。
 - 每次运行写进新的 `run_id` 目录，不覆盖旧结果。
+- dev 分数和 train-CV 分数不放在同一列比较。
 
 ### 实验命名约定
 
@@ -110,7 +159,7 @@ make summary                           # 重新生成 results/SUMMARY.md
 | 段 | 取值 | 含义 |
 | --- | --- | --- |
 | task | `task1` / `task2a` / `task2b` / `multi` | 哪个子任务；`multi` 是多任务联合预测 |
-| lineage（输出格式线） | `answer` / `reason` | `answer` 只输出标签；`reason` 先输出简短判断依据再输出标签。两条线各自独立迭代版本号 |
+| lineage（输出格式线） | `answer` / `reason` / `facts` | `answer` 只输出标签；`reason` 先输出简短判断依据再输出标签；`facts` 先逐字引用 2–6 条事实、再写判断、再输出标签（Task 2b）。各条线独立迭代版本号 |
 | v`N` | `v1`, `v2`, … | 同一条输出格式线的第几版，`v1` 是基础版 |
 
 例：`task1-answer-v1`、`task2b-reason-v1`。和多任务版本的对应：
@@ -136,70 +185,3 @@ results/_smoke/<task>/<experiment>/<run_id>/      # 非 dev 的 split，不提�
 ```
 
 不带 `--task` 时默认 `multi`。
-
-## 结果
-
-### 多任务联合预测
-
-Zero-shot v1 的正式运行是 `results/deepseek-flash/multitask/zero-shot-v1/20261022-051556/`。主要问题：模型整体高估风险（标准答案为 3 的样本里 20/32 被预测成 4），并倾向多给第二个标签，详见该目录下的 `report.html`。
-
-Few-shot（每条 dev 样本各自选 k 个 train 示例，其余和 zero-shot 完全一致）的 v1 结果如下，均 143/143 合法预测。v4 / v4b（先写依据）和 bm25-action 的结果见完整对比 [results/comparison.md](results/comparison.md)；早期错误分析草稿见 [results/few-shot-error-analysis.md](results/few-shot-error-analysis.md)。
-
-| 运行 | Task 1 MAE | Task 2a Mean Jaccard | Task 2b Mean Jaccard | 三字段全对 |
-| --- | --- | --- | --- | --- |
-| zero-shot v1 | 0.301 | 0.811 | 0.726 | 70（49.0%） |
-| random k=3 / 5 / 10 / 20（seed 0） | 0.273 / 0.266 / 0.245 / 0.217 | 0.854 / 0.839 / 0.843 / 0.850 | 0.724 / 0.733 / 0.740 / 0.754 | 50.3 / 53.1 / 51.0 / 52.4% |
-| bm25 k=3 / 5 / 10 / 20 | 0.266 / 0.231 / **0.189** / 0.196 | 0.853 / **0.867** / 0.862 / 0.852 | 0.752 / 0.779 / **0.793** / 0.759 | 52.4 / 56.6 / **56.6** / 54.5% |
-
-结论：
-
-1. **bm25 k=10 是多任务里最好的配置**：MAE 0.189，相对 zero-shot 0.301 显著更好（配对自举 95% CI [−0.175, −0.049]）。
-2. **k=20 没有更好**：与 k=10 的差为 +0.007，CI [−0.028, +0.042]，属噪声。143 条 dev 上，MAE 差距小于约 **0.03** 一律按噪声处理（`src/paired_bootstrap.py`）。
-3. 随机组在 k=3→20 上单调变好，BM25 在 k=10 见顶、k=20 回落（MAE 0.189→0.196，Task 2b 0.793→0.759）；「越多越好」对随机组成立，对 BM25 不成立。BM25 在 Task 1 上每个 k 都优于随机，Task 2a 在 k=20 时两者基本持平（0.852 vs 0.850）。随机组只有一个种子，单个小差异可能是噪声。
-
-### 单任务预测
-
-Task 1、2a、2b 各 18 格，**合计 54 格 dev 运行，全部 143/143 合法预测**。
-
-**结果看这一份：[results/SUMMARY.md](results/SUMMARY.md)** —— 每个任务一张表，
-一行一个配置，指标 / `Δ` / `run_id` 都写成「无推理 / 有推理」的配对，
-Δ 统一以同一条输出格式线的 zero-shot 为基准（`python src/make_summary.py` 生成）。
-逐条样本的细表在 [comparison-task1.md](results/comparison-task1.md)、
-[comparison-task2a.md](results/comparison-task2a.md)、
-[comparison-task2b.md](results/comparison-task2b.md)；
-方案、关卡判读与进展日志见 [docs/single-task/](docs/single-task/)，总结见
-[00-common.md §11](docs/single-task/00-common.md)。
-
-**最重要的一条：单项都是噪声，合起来才显著。**
-每个子任务单独比，拆分的改善都在噪声内；把三个任务的预测按 `example_id` 合并
-（`src/assemble_single.py`），用多任务表里的「三字段全对」比，差异是确定的：
-
-| 配置 | MAE↓ | 2a J↑ | 2b J↑ | 三字段全对 | prompt token |
-| --- | --- | --- | --- | --- | --- |
-| 多任务 `v1` zero-shot | 0.301 | 0.811 | 0.726 | 70（49.0%） | 0.25 M |
-| 多任务 `v4` zero-shot | 0.238 | 0.821 | 0.740 | 71（49.7%） | 0.28 M |
-| 单任务合并 `answer-v1` | 0.266 | 0.837 | 0.711 | 74（51.7%） | 0.64 M |
-| **单任务合并 `reason-v1`** | **0.238** | 0.832 | **0.753** | **79（55.2%）** | 0.72 M |
-
-配对自举（`--metric exact`）：单任务合并 `reason-v1` 对多任务 `v1` −0.063，CI [−0.119, −0.014]；
-对 `v4` −0.056，CI [−0.112, −0.007]。参照多任务最优的 few-shot（bm25 k=10）是 56.6%、2.11 M token，
-**单任务 zero-shot 用不到三分之一的成本接近了它**。
-
-**各任务最好的单格**（都是选择后的乐观上界）：
-
-| 任务 | 指标 | 最优格 | 分数 | 多任务最优 |
-| --- | --- | --- | --- | --- |
-| Task 1 | MAE↓ | bm25 k=20 + `reason-v1` | **0.154** | 0.189（bm25 k=10 + v1） |
-| Task 2a | J↑ | random k=3 + `reason-v1` | **0.869** | 0.880（random k=3 + v4b） |
-| Task 2b | J↑ | bm25 k=10 + `answer-v1` | **0.786** | 0.793（bm25 k=10 + v1） |
-
-**总分之外的三个偏置改善**：Task 1 的高估偏置从 +0.189 压到 −0.056；
-Task 2a 的「多给第二个标签」从 55 条（标准答案 29）降到 27 条；
-Task 2b 的判断依据让 zero-shot 显著变好（−0.042，CI [−0.083, −0.002]）。
-
-dev 使用次数：多任务 20 + 单任务 54 = **74**。表里所有最优值都是选择后的乐观上界，
-不是泛化成绩，真正的泛化成绩看官方隐藏测试集。
-
-## Future Work
-
-- 用 Trace2Skill（从执行轨迹及错误归因中提炼可复用的判断规则，再写回 prompt）优化 instruction，与本项目的 zero-shot / few-shot 基线对照。

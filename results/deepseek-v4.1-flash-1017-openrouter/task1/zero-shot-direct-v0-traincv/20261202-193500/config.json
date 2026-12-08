@@ -1,0 +1,23 @@
+{
+ "run_id": "20261202-193500",
+ "task": "task1",
+ "split": "train-cv",
+ "data_file": "data/raw/train.jsonl",
+ "model": "deepseek/deepseek-v4.1-flash-1017@DeepInfra",
+ "harness": "harness",
+ "prompt": "direct_v0",
+ "excluded_ids": [],
+ "settings": {
+  "predictor": "zero_shot",
+  "prompt": "zero_shot_v0",
+  "model": "deepseek/deepseek-v4.1-flash-1017@DeepInfra",
+  "fallback_model": [],
+  "effort": null,
+  "split": "cv",
+  "limit": null,
+  "samples": 1
+ },
+ "prompt_file": "prompts/single/task1/direct_v0.md",
+ "prompt_sha256": "a341d27b11a0c92414cda5757eb8217a5b2b2aefa6d7d529788b0d4f608b3690",
+ "prompt_original_name": "zero_shot_v0"
+}

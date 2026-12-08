@@ -1,0 +1,17 @@
+{
+  "n_total": 143,
+  "n_success": 143,
+  "n_failed": 0,
+  "task1_mae": 0.1888111888111888,
+  "run_id": "20261205-085706",
+  "split": "dev",
+  "complete": true,
+  "failed_ids": [],
+  "tokens": {
+    "calls": 143,
+    "prompt_tokens": 37021,
+    "completion_tokens": 2807,
+    "from_cache": 141
+  },
+  "task": "task1"
+}
