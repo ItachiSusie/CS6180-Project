@@ -36,15 +36,23 @@ flowchart LR
 - **Task 2a**：把「有没有危害」和「哪个领域」拆开；领域用官方定义 + 从训练集归纳的惯例 + TF-IDF 检索示例；「有没有危害」再由 Task 1 的预测把关。dev 0.837 → **0.915**。→ [02-task2a.md](docs/03-final-methods/02-task2a.md)
 - **Task 2b**：写入官方定义，再把 158 条错例和 50 条判对的对照逐条读完，给每个风险因素写「包含什么 / 不是什么」，形成一份编码手册。dev 0.711 → **0.825**。→ [03-task2b.md](docs/03-final-methods/03-task2b.md)
 
+## 排行榜成绩（截至 2026-12-09）
+
+| 任务 | 参赛队名 | 名次 | 参赛人数 | 排行榜链接 |
+| --- | --- | --- | --- | --- |
+| Task 1 风险等级 | uchihasusie | **13** | 98 | https://www.codabench.org/competitions/18508/#/results-tab |
+| Task 2a 危害领域 | uchihasusie | **3** | 61 | https://www.codabench.org/competitions/18509/#/results-tab |
+| Task 2b 风险驱动因素 | uchihasusie | **7** | 60 | https://www.codabench.org/competitions/18510/#/results-tab |
+
+三个任务各自是一个独立的 Codabench 比赛，所以有三个不同的排行榜链接。之后还会继续调整。
+
 ## 最终结果
 
-| 任务 | 指标 | 基线 zero-shot | 最终提交（dev） | 模型 | 运行目录（`results/` 下） | 排行榜名次（截至 2026-12-09） |
-| --- | --- | --- | --- | --- | --- | --- |
-| Task 1 | MAE↓ | 0.266 | **0.1538** | `deepseek-flash` | `deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303` | [13 / 98](https://www.codabench.org/competitions/18508/#/results-tab) |
-| Task 2a | Mean Jaccard↑ | 0.837 | **0.9149** | DeepSeek v4.1 flash | `deepseek-v4.1-flash-1017-openrouter/task2a/few-shot-tfidf-k10-domains-v4-sevgate-either/20261209-054532` | [3 / 61](https://www.codabench.org/competitions/18509/#/results-tab) |
-| Task 2b | Mean Jaccard↑ | 0.711 | **0.8252** | `deepseek-flash` | `deepseek-flash/task2b/few-shot-bm25-k10-facts-v4/20261126-091816` | [7 / 60](https://www.codabench.org/competitions/18510/#/results-tab) |
-
-排行榜上的队名是 [uchihasusie](https://www.codabench.org/user/uchihasusie/)。名次一栏写的是「名次 / 参赛人数」，点开链接就是 Codabench 上对应任务的排行榜。三项都排在前列，其中 Task 2a 第 3 名；之后还会继续调整。
+| 任务 | 指标 | 基线 zero-shot | 最终提交（dev） | 模型 | 运行目录（`results/` 下） |
+| --- | --- | --- | --- | --- | --- |
+| Task 1 | MAE↓ | 0.266 | **0.1538** | `deepseek-flash` | `deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303` |
+| Task 2a | Mean Jaccard↑ | 0.837 | **0.9149** | DeepSeek v4.1 flash | `deepseek-v4.1-flash-1017-openrouter/task2a/few-shot-tfidf-k10-domains-v4-sevgate-either/20261209-054532` |
+| Task 2b | Mean Jaccard↑ | 0.711 | **0.8252** | `deepseek-flash` | `deepseek-flash/task2b/few-shot-bm25-k10-facts-v4/20261126-091816` |
 
 每个分数都能复算：`.venv/bin/python src/evaluate.py results/<运行目录>`。和基线最优格的比较、显著性、选择偏差的说明见 [docs/04-results.md](docs/04-results.md)。
 
