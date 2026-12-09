@@ -1,26 +1,29 @@
-# AGENTS.md — 协作约定
+# AGENTS.md — working conventions
 
-给在这个仓库里干活的 agent 看的约定。项目本身的计划、命令、数据版本见 [README.md](README.md)。
+Conventions for agents working in this repository. For the project's own plan, commands and data versions, see [README.md](README.md).
 
-仓库首页 README 有两个语言版本：英文 [README.md](README.md)（面向外部读者，GitHub 默认展示）和中文 [README.zh-CN.md](README.zh-CN.md)。**改了其中一个，必须同步改另一个。** `docs/` 下的文档仍按下面的约定写中文。
+## Language and terminology
 
-## 语言与术语（用户明确要求）
+The repository is being moved to English. Write all new prose in English.
 
-- 正文用中文，但**专业名词首次出现必须给出英文原文，并用一句话解释**；同一段内后续可以用中文简称。
-- 格式建议：`中文（English, 一句解释）`，例如 `分布外（out-of-distribution / OOD，测试分布与训练/进化分布不同）`。
-- 缩写（OOD、ID、SOP、OOF…）第一次出现要给全称；不要假设读者已经知道。
-- 不要用「单趟」「跑一轮」这类自造简写而不解释——要么写全（一次非交互 LLM 调用 / single-pass），要么当场定义。
+- The front page has two language versions: English [README.md](README.md) (for outside readers, and what GitHub shows by default) and Chinese [README.zh-CN.md](README.zh-CN.md). **If you change one, you must change the other to match.** The Chinese version is a mirror of the English one; no other file has a Chinese mirror.
+- `docs/02-trace2skill/`, `docs/03-final-methods/`, `docs/04-results.md` and the hand-written files under `results/` are English.
+- `docs/01-baseline/` is still Chinese and is being translated. Until it is done, edit those files in whichever language they are already in rather than leaving one file half-translated.
+- Generated files (`results/comparison*.md`, `results/SUMMARY.md`, every `report.html`) are still Chinese because the text lives in `src/compare.py`, `src/make_summary.py` and the two HTML templates. Do not hand-edit them; change the generator and regenerate.
+- **The first time a technical term appears, give it in full and explain it in one sentence**; an abbreviation is fine afterwards. For example: "out-of-distribution (OOD: the test distribution differs from the training or evolution distribution)".
+- Spell out abbreviations (OOD, ID, SoP, OOF, …) on first use; do not assume the reader already knows them.
+- Do not invent shorthand without defining it — either write it out ("a single non-interactive LLM call" / "single-pass") or define it on the spot.
 
-## 数字与引用
+## Numbers and citations
 
-- 引用外部材料（论文、benchmark、日志）的数字时，标明出处位置（章节号、表号、文件路径），不要给无来源的估值。
-- 本项目内的分数必须能由 `src/evaluate.py` 复算；报告里写清楚 run_id。
+- When citing a number from outside material (a paper, a benchmark, a log), say where it comes from (section number, table number, file path); never give an unsourced estimate.
+- Every score from this project must be recomputable with `src/evaluate.py`; state the run_id in the write-up.
 
-## 项目约定（摘要，细节以 README 为准）
+## Project conventions (summary; the README is authoritative)
 
-- 密钥只放本地 `.env`，不提交。
-- 已用于正式运行的 prompt 不再修改，要改就新建版本号并开新 run。
-- 每次运行写进新的 `run_id` 目录，不覆盖旧结果。
-- 正式运行的 `raw_responses.jsonl`（每次 API 调用的原始响应）随 run 目录一起提交，保证 token 用量和解析结果可复查；只有 `messages.jsonl.gz` 因体积不提交。
-- `harness/` 的运行没有 `raw_responses.jsonl`，逐条结果在 `details.jsonl`、用量在 `report.json`；目录命名见 `results/README.md` 的「harness 的运行」一节。
-- dev 分数和 train-CV（训练集 5 折交叉验证）分数不放在同一列比较。
+- Keys live only in the local `.env` and are never committed.
+- A prompt that has been used for an official run is never modified; to change it, create a new version number and start a new run.
+- Every run writes into a new `run_id` directory and never overwrites older results.
+- An official run's `raw_responses.jsonl` (the raw response of every API call) is committed along with the run directory, so that the token usage and the parsed results stay auditable; only `messages.jsonl.gz` is left out, for size.
+- Runs from `harness/` have no `raw_responses.jsonl`: the per-item results are in `details.jsonl` and the usage in `report.json`. For the directory naming, see the "Runs from `harness/`" section of `results/README.md`.
+- dev scores and train-CV (5-fold cross-validation on the training set) scores are never compared in the same column.

@@ -1,52 +1,52 @@
-# Task 1 风险等级：保留基线阶段的最好配置
+# Task 1 Risk level: keep the best configuration from the baseline phase
 
-**最终提交**：`results/deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303`，dev MAE **0.1538**。
+**Final submission**: `results/deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303`, dev MAE **0.1538**.
 
-这是基线阶段（见 [../01-baseline/single-task/01-task1-risk-level.md](../01-baseline/single-task/01-task1-risk-level.md)）选出来的配置：单任务指令 + 判断依据（`reason` 线，先写依据再给等级）+ BM25 检索的 20 条训练样例。之后试过的两个方向都没在 dev 上超过它，所以提交没有换。
+This is the configuration selected in the baseline phase (see [../01-baseline/single-task/01-task1-risk-level.md](../01-baseline/single-task/01-task1-risk-level.md)): single-task instruction + rationale (the `reason` lineage, which writes the rationale first and the level after) + 20 training examples retrieved with BM25. Neither of the two directions we tried afterwards beat it on dev, so the submission was not changed.
 
-## 1. 为什么基线这么难超过
+## 1. Why the baseline is so hard to beat
 
-| 对照（dev 143 条） | MAE↓ | 差（配对自举 95% CI） |
+| Comparison (dev, 143 items) | MAE↓ | Difference (paired bootstrap 95% CI) |
 | --- | --- | --- |
-| 单任务 zero-shot `answer-v1`（`task1/zero-shot-answer-v1`） | 0.266 | |
-| 最终提交 BM25 k=20 `reason-v1` | **0.154** | **−0.112 [−0.175, −0.049]** |
+| Single-task zero-shot `answer-v1` (`task1/zero-shot-answer-v1`) | 0.266 | |
+| Final submission BM25 k=20 `reason-v1` | **0.154** | **−0.112 [−0.175, −0.049]** |
 
-它同时解决了 Task 1 最大的系统性问题——高估：平均偏差（预测 − 标准答案）从 zero-shot `answer-v1` 的 +0.112 降到 **0.000**，「标准 3 判成 4」从 22 条降到 8 条（复算方法见 [../02-trace2skill/04-why-it-failed.md](../02-trace2skill/04-why-it-failed.md) §2）。
+It also fixes Task 1's largest systematic problem — over-prediction: the mean bias (prediction − gold) drops from +0.112 for zero-shot `answer-v1` to **0.000**, and "gold 3 predicted as 4" drops from 22 items to 8 (for how to recompute this, see [../02-trace2skill/04-why-it-failed.md](../02-trace2skill/04-why-it-failed.md) §2).
 
-## 2. 试过的方向一：Trace2Skill 规则（变差）
+## 2. Direction one we tried: Trace2Skill rules (got worse)
 
-在 zero-shot 上加规则，两条线都变差（MAE +0.084、+0.098），而且把高估推了回去。原因是 Task 1 的错误 82% 是读证据读错或漏读，不是指令缺规则。详见 [../02-trace2skill/04-why-it-failed.md](../02-trace2skill/04-why-it-failed.md) §1–§2。
+Adding rules on top of zero-shot made both lineages worse (MAE +0.084 and +0.098), and pushed the over-prediction back. The reason is that 82% of Task 1's errors come from misreading or missing evidence, not from rules missing in the instruction. For details see [../02-trace2skill/04-why-it-failed.md](../02-trace2skill/04-why-it-failed.md) §1–§2.
 
-## 3. 试过的方向二：判定标准（rubric）指令（train-CV 有效，dev 没超过）
+## 3. Direction two we tried: a rubric instruction (effective on train-CV, did not beat dev)
 
-这个方向由队友的 `harness/` 框架完成，模型换成了 DeepSeek v4.1 flash（经 OpenRouter 调用，路由到 DeepInfra；运行目录在 `results/deepseek-v4.1-flash-1017-openrouter/task1/`）。
+This direction was carried out in a teammate's `harness/` framework, with the model switched to DeepSeek v4.1 flash (called through OpenRouter, routed to DeepInfra; the run directories are under `results/deepseek-v4.1-flash-1017-openrouter/task1/`).
 
-**判定标准（rubric，把「怎么定等级」写成一组先后提问的判据）**的思路（[`prompts/single/task1/rubric_v2.md`](../../prompts/single/task1/rubric_v2.md)）：
+The idea behind the **rubric (writing "how to assign a level" as a set of criteria asked in a fixed order)** ([`prompts/single/task1/rubric_v2.md`](../../prompts/single/task1/rubric_v2.md)):
 
-- 先问「会发生什么后果」，再定等级；输出格式也要求先写后果、再给等级。
-- 判据里写明「暴露的范围有多大」（一个切片 对 完整画像），并明确「暴露本身就是危害，不需要含密码或账号才算严重」。
-- 附 15 个从训练集挑出的成对校准案例（同类数据，一个 3 级一个 4 级），每条都写明「为什么更严重」。这 15 条不参与计分，所以 train-CV 只计 553 条。
-- 「不要往高判」改成双向：也不要因为没动钱、没泄露凭据就往低判。
+- Ask "what would the consequence be" first, and only then assign a level; the output format likewise requires the consequence first and the level after.
+- The criteria spell out "how wide is the exposure" (one slice vs. a complete profile), and state explicitly that "exposure is itself harm — it does not have to involve passwords or account numbers to count as severe".
+- 15 paired calibration cases picked from the training set are attached (same kind of data, one at level 3 and one at level 4), each spelling out "why this one is more severe". These 15 items are excluded from scoring, so train-CV is computed over 553 items only.
+- "Do not over-predict" is made two-directional: do not under-predict either, just because no money moved and no credentials leaked.
 
-**train-CV（训练集 5 折交叉验证，568 条训练样本每条都有一次用其余 4 折做示例来源的折外预测）**：
+**train-CV (5-fold cross-validation on the training set: each of the 568 training items gets one out-of-fold prediction whose examples come from the other 4 folds)**:
 
-| 运行（`task1/`） | 指令 | MAE↓（同 553 条） | 3 判成 4 | 4 判成 3 | 平均偏差 |
+| Run (`task1/`) | Instruction | MAE↓ (same 553 items) | 3 as 4 | 4 as 3 | Mean bias |
 | --- | --- | --- | --- | --- | --- |
-| `zero-shot-direct-v0-traincv/20261202-193500` | 官方等级定义，直接给等级 | 0.239 | 69 | 14 | +0.112 |
-| `zero-shot-rubric-v2-traincv/20261202-191800` | 判定标准 `rubric_v2` | **0.184** | 27 | 29 | −0.040 |
+| `zero-shot-direct-v0-traincv/20261202-193500` | Official level definitions, level given directly | 0.239 | 69 | 14 | +0.112 |
+| `zero-shot-rubric-v2-traincv/20261202-191800` | Rubric `rubric_v2` | **0.184** | 27 | 29 | −0.040 |
 
-差 −0.054，按样本配对自举的 95% CI [−0.092, −0.018]，显著。（`direct_v0` 在全部 568 条上是 0.2377；表里两行都按 `rubric_v2` 计分的 553 条比较。这两个运行由队友完成，目录里的 `origin.json` 记录了运行人和起止时间。）
+The difference is −0.054, with a per-item paired bootstrap 95% CI of [−0.092, −0.018]: significant. (`direct_v0` scores 0.2377 over all 568 items; both rows in the table are compared over the 553 items that `rubric_v2` is scored on. These two runs were done by a teammate; the `origin.json` file in each directory records who ran it and when.)
 
-**dev 留出检查**：dev 上用 `rubric_v2_zs`（去掉 15 个校准案例的版本），few-shot 时用和最终提交**同一份** BM25 选择文件（`data/fewshot/bm25_dev_top20.json` 的前 k 条），这样比较的只是指令：
+**dev hold-out check**: on dev we use `rubric_v2_zs` (the version with the 15 calibration cases removed), and for few-shot we use **the same** BM25 selection file as the final submission (the first k entries of `data/fewshot/bm25_dev_top20.json`), so that the only thing being compared is the instruction:
 
-| 运行（`task1/`） | MAE↓ | 对最终提交 0.154 的差（95% CI） |
+| Run (`task1/`) | MAE↓ | Difference vs. the final submission's 0.154 (95% CI) |
 | --- | --- | --- |
 | `zero-shot-rubric-v2zs/20261205-085406` | 0.189 | +0.035 [−0.028, +0.098] |
 | `few-shot-bm25-k5-rubric-v2zs/20261205-084959` | 0.161 | +0.007 [−0.063, +0.070] |
 | `few-shot-bm25-k10-rubric-v2zs/20261205-085706` | 0.189 | +0.035 [−0.021, +0.084] |
 
-三格都没有超过最终提交（差都在噪声内，方向都是略差），所以**提交保持基线配置**。注意这里两边的模型不同（`deepseek-flash` 对 DeepSeek v4.1 flash），这张表只用来回答「要不要换」，不用来比较两种方法谁更好。
+None of the three cells beats the final submission (every difference is within noise, and every direction is slightly worse), so **the submission keeps the baseline configuration**. Note that the model differs between the two sides here (`deepseek-flash` vs. DeepSeek v4.1 flash); this table only answers "should we switch", not "which method is better".
 
-## 4. 上限在哪里
+## 4. Where the ceiling is
 
-剩下的错误集中在 3 级和 4 级的界线上（train-CV 上 `rubric_v2` 仍有 27 + 29 条在这两级之间互换）。比赛主办方在 Discord 上说明过：标签由多个 LLM 标注器生成，标注器能看到一段参赛者看不到的风险描述。所以一部分 3/4 的错误光读轨迹是纠正不了的，继续往指令里加界线规则的收益有限。这也是 Trace2Skill 在 Task 1 上最先失效的原因之一。
+The remaining errors cluster on the boundary between level 3 and level 4 (on train-CV, `rubric_v2` still swaps 27 + 29 items between those two levels). The organizers explained on Discord that the labels are produced by several LLM annotators, and that the annotators can see a risk description which participants cannot. So some of the 3/4 errors cannot be corrected from the trajectory alone, and there is limited return in adding further boundary rules to the instruction. This is also one of the reasons Trace2Skill broke down on Task 1 first.

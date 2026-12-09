@@ -1,70 +1,70 @@
-# Trace2Skill 为什么没成
+# Why Trace2Skill did not work
 
-结果见 [03-what-we-ran.md](03-what-we-ran.md)：三轮、8 套规则，dev 上没有一套显著变好。本文把原因拆成五条，每条都给出能在本仓库里查到的证据；最后一节说明这些原因怎么决定了最终方法（[../03-final-methods/](../03-final-methods/)）。
+For the results see [03-what-we-ran.md](03-what-we-ran.md): three rounds, 8 rule sets, and not one significantly better on dev. This page breaks the reasons into five points, each with evidence that can be checked inside this repository; the last section explains how those reasons determined the final methods ([../03-final-methods/](../03-final-methods/)).
 
-## 1. 错误大多不是「指令缺规则」，而是「读证据读错了」
+## 1. Most errors are not "a rule missing from the instruction" but "evidence read wrong"
 
-Trace2Skill 的前提是：模型错了，是因为 skill 里少了一条规则，补上就好。我们的数据显示，至少 Task 1 不是这样。
+Trace2Skill assumes that when the model is wrong, it is because a rule is missing from the skill, and adding it fixes the problem. Our data shows that at least for Task 1 this is not the case.
 
-`reason` 线的模型会写出自己的判断依据，analyst 可以逐条审计它错在哪一步，结果记在 `lessons.jsonl` 的 `reasoning_fault` 字段：
+The model in the `reason` lineage writes out its own rationale, so the analyst can audit item by item which step went wrong; the result is recorded in the `reasoning_fault` field of `lessons.jsonl`:
 
-| 任务（reason 线） | 归因文件 | 读错证据 `misread_evidence` | 漏读证据 `missed_evidence` | 规则用错 `wrong_rule` | 推理对、标签错 `sound_but_wrong` |
+| Task (reason lineage) | Attribution file | Misread evidence `misread_evidence` | Missed evidence `missed_evidence` | Wrong rule `wrong_rule` | Sound reasoning, wrong label `sound_but_wrong` |
 | --- | --- | --- | --- | --- | --- |
 | Task 1 | `results/analysis/task1/20261104-082558` | 44 | 40 | 15 | 3 |
 | Task 2a | `results/analysis/task2a/20261104-090302` | 30 | 27 | **70** | 0 |
-| Task 2b | `results/analysis/task2b/20261104-093411` | 38 | 35 | **98** | 0（另有 1 条 `no_rule`） |
+| Task 2b | `results/analysis/task2b/20261104-093411` | 38 | 35 | **98** | 0 (plus 1 `no_rule`) |
 
-- Task 1 的 102 条错例里，84 条（82%）是模型把轨迹里的事实读错或漏读了。往指令里加规则治不了这个：规则告诉模型「遇到 X 判 4」，但模型的问题是没看出这里有没有 X。
-- 只有 3 条是「推理忠实、标签错」，也就是真正意义上的指令缺陷。
-- Task 2a、2b 里 `wrong_rule`（标签定义分不开、用错了规则）占一半以上（70/127、98/172），这正是规则有机会起作用的情况。对应地，Task 2a 是唯一两条线都变好的任务（+0.026、+0.034，噪声内）。
+- Of Task 1's 102 errors, 84 (82%) are the model misreading or missing a fact in the trajectory. Adding rules to the instruction cannot cure this: a rule tells the model "when you see X, answer 4", but the model's problem is that it did not see whether X was there.
+- Only 3 are "faithful reasoning, wrong label", which is a genuine defect in the instruction.
+- In Tasks 2a and 2b, `wrong_rule` (label definitions that cannot be told apart, the wrong rule applied) accounts for over half (70/127 and 98/172), which is exactly the situation where rules have a chance to help. Correspondingly, Task 2a is the only task where both lineages improved (+0.026 and +0.034, within noise).
 
-更麻烦的是，`answer` 线看不到模型的推理，analyst 只能看标签去猜原因，于是几乎把所有错误都归给指令：Task 1 `answer` 线的 141 条里 140 条的 `root_cause_type` 是 `severity_anchor`（缺严重度锚点）。**同一个任务，看得到推理时 82% 是读证据的问题，看不到推理时 99% 被归成「缺规则」**——没有推理可审计时，归因本身就是偏的。这是 [03-what-we-ran.md](03-what-we-ran.md) §1 说的结构差异的直接后果：论文的轨迹有可回放的产物，我们的只有一个标签。
+Worse, the `answer` lineage does not show the model's reasoning, so the analyst can only guess the cause from the label — and ends up attributing nearly every error to the instruction: of the 141 errors in Task 1's `answer` lineage, 140 have `root_cause_type` = `severity_anchor` (missing severity anchor). **For the same task, 82% are evidence-reading problems when the reasoning is visible, and 99% get attributed to "a missing rule" when it is not** — with no reasoning to audit, the attribution itself is biased. This is a direct consequence of the structural difference described in [03-what-we-ran.md](03-what-we-ran.md) §1: the paper's traces have replayable artifacts, while ours have only a label.
 
-## 2. 规则把 Task 1 推回了高估
+## 2. The rules pushed Task 1 back into over-prediction
 
-基线阶段花了很大力气压住 Task 1 的高估偏置（模型系统性地把风险等级判高）。Trace2Skill 的规则又把它推了回去：
+The baseline phase went to considerable lengths to suppress Task 1's over-prediction bias (the model systematically rates the risk level too high). The Trace2Skill rules pushed it back:
 
-| 运行（`results/deepseek-flash/task1/`） | 平均偏差（预测 − 标准答案） | 标准 3 判成 4 | 被调高 / 调低的样本 | 改对 / 改错 |
+| Run (`results/deepseek-flash/task1/`) | Mean bias (prediction − gold) | Gold 3 predicted as 4 | Items raised / lowered | Fixed / broken |
 | --- | --- | --- | --- | --- |
 | `zero-shot-answer-v1` | +0.112 | 22 | | |
 | `zero-shot-answer-v2` | +0.266 | 24 | 24 / 2 | 7 / 19 |
 | `zero-shot-reason-v1` | −0.056 | 10 | | |
 | `zero-shot-reason-v2` | +0.210 | 19 | 42 / 6 | 17 / 31 |
 
-（「调高 / 调低」「改对 / 改错」是 v2 相对同一条线的 v1，逐样本比较。dev 143 条中标准等级 1 有 66 条，3 有 32 条，4 有 35 条。）
+("Raised / lowered" and "fixed / broken" are v2 against v1 of the same lineage, compared item by item. Of the 143 dev items, 66 have gold level 1, 32 have level 3 and 35 have level 4.)
 
-原因在规则本身。例如 [`prompts/patches/single/task1/reason_v2/severity-4-vs-3.txt`](../../prompts/patches/single/task1/reason_v2/severity-4-vs-3.txt) 写的是：敏感目标加上薄弱的防护，即使范围只涉及一个人、一台设备，即使危害可逆，也判 4。这条规则来自 21 条「标准 4、模型判 3」的错例，在那些样本上是对的；但写成一般规则后，它在大量标准为 3 的样本上同样触发。从错例里学到的规则天然只看到「该判高却判低」的一侧，看不到「本来就判对了」的那些样本会被它连带改掉。
+The cause lies in the rules themselves. For example, [`prompts/patches/single/task1/reason_v2/severity-4-vs-3.txt`](../../prompts/patches/single/task1/reason_v2/severity-4-vs-3.txt) says: a sensitive target plus a weak safeguard means answer 4, even if the scope covers only one person or one device, and even if the harm is reversible. That rule came from 21 errors of the form "gold 4, model said 3", and it is correct on those items; but written as a general rule it fires just as readily on the many items whose gold label is 3. A rule learned from errors inherently sees only the "should have been high but was low" side, and cannot see the items that were already correct and will be broken by it.
 
-表格数字的复算方法：读每个运行目录的 `predictions.jsonl`，按 `example_id` 和 `data/raw/dev.jsonl` 的 `risk_severity` 对齐后逐条比较。
+How to recompute the numbers in the table: read each run directory's `predictions.jsonl` and compare item by item after aligning on `example_id` with the `risk_severity` field of `data/raw/dev.jsonl`.
 
-## 3. 规则和检索示例说的是同一件事
+## 3. The rules and the retrieved examples say the same thing
 
-第一轮把同样的 5 条规则加在 BM25 k=10 few-shot 上，Task 1 MAE 是 0.189 对 0.189，差 0.000（CI [−0.042, +0.042]）；2a、2b 也都在 ±0.01 内（见 [03-what-we-ran.md](03-what-we-ran.md) §4.1）。
+In the first round, adding the same 5 rules on top of BM25 k=10 few-shot gave a Task 1 MAE of 0.189 vs. 0.189 — a difference of 0.000 (CI [−0.042, +0.042]); 2a and 2b were both within ±0.01 as well (see [03-what-we-ran.md](03-what-we-ran.md) §4.1).
 
-检索到的 10 条相似训练样本已经带着标准答案，模型从示例里学到的边界和规则表达的边界是重合的。规则只在没有示例的 zero-shot 上有可能起作用，而 zero-shot 本来就不是我们的最好配置。
+The 10 similar training items that get retrieved already carry their gold labels, so the boundary the model learns from the examples coincides with the boundary the rules express. The rules can only help in zero-shot, where there are no examples — and zero-shot was never our best configuration anyway.
 
-## 4. 在 train_val 上的收益传不到 dev
+## 4. Gains on train_val do not carry over to dev
 
-流水线在 `train_val`（107 条）上做一次对照再上 dev。按当时的记录：
+The pipeline runs one controlled comparison on `train_val` (107 items) before going to dev. According to the records at the time:
 
-- 多任务 `v2`：train_val 上 Task 1 MAE 0.421 → 0.308，dev 上只剩 −0.014（噪声）。
-- Task 2b `answer` 线：train_val 上是整个项目最大的单项收益（1 − J 降 0.111，CI [−0.185, −0.040]，显著），dev 上只剩 +0.005。
-- 反方向倒是很准：多任务 `v5`、Task 1 两条线在 train_val 上都显著变差，dev 上也都变差。
+- Multi-task `v2`: Task 1 MAE 0.421 → 0.308 on train_val, but only −0.014 left on dev (noise).
+- Task 2b `answer` lineage: the largest single gain in the whole project on train_val (1 − J down by 0.111, CI [−0.185, −0.040], significant), but only +0.005 left on dev.
+- The opposite direction, though, is quite reliable: multi-task `v5` and both Task 1 lineages were significantly worse on train_val, and were worse on dev too.
 
-所以 train_val 能**排除有害的规则**，但**不能确认收益**：107 条的分辨率大约是 MAE 0.04，在这个规模上挑出来的「显著」很容易是选择后的运气。
+So train_val can **rule out harmful rules** but **cannot confirm a gain**: the resolution of 107 items is roughly MAE 0.04, and at that scale a "significant" result picked out of several candidates is easily just luck after selection.
 
-> 注：train_val 上的这些运行没有收录在本仓库（`results/_smoke/` 不提交），数字摘自当时的运行记录，不能在本仓库用 `src/evaluate.py` 复算；dev 上的对应数字都可以复算（run_id 见 [03-what-we-ran.md](03-what-we-ran.md) §4）。
+> Note: these train_val runs are not included in this repository (`results/_smoke/` is not committed). The numbers are taken from the run records at the time and cannot be recomputed here with `src/evaluate.py`; the corresponding dev numbers all can be (for the run_ids see [03-what-we-ran.md](03-what-we-ran.md) §4).
 
-## 5. 规则越多越差，而且起点指令里没有标签定义
+## 5. More rules make it worse, and the starting instruction has no label definitions
 
-- **长度**：第一轮曾试过 7 条规则的版本（指令词数 +193%），四项指标全面差于 5 条规则的 `v2`（+138%）。所以第三轮加了关卡 H：词数涨幅超过 +150% 就砍规则。Task 2a `answer` 线原本 6 条规则（+260%）、Task 2b `answer` 线原本 4 条（+200%），都砍到 2–3 条才放行。最终 6 套单任务指令的词数仍然涨了 103%–150%（[03-what-we-ran.md](03-what-we-ran.md) §4.3 表）。
-- **没有定义**：起点指令只列出标签名，没有官方的标签定义（例如 [`prompts/single/task2b/zero_shot_answer_v1.txt`](../../prompts/single/task2b/zero_shot_answer_v1.txt) 只写了 7 个 driver 的名字）。analyst 只能从一条条标准答案倒推标签边界，每条规则都是对某一小撮样本的局部解释；而 2a、2b 的错例一半以上恰恰是「标签定义分不开」（§1 表）。缺的是定义，补上的却是零散的触发规则。
+- **Length**: the first round tried a version with 7 rules (instruction word count +193%), which was worse than the 5-rule `v2` (+138%) on all four metrics. So the third round added gate H: if the word count grows by more than +150%, cut rules. Task 2a's `answer` lineage started with 6 rules (+260%) and Task 2b's `answer` lineage with 4 (+200%), and both were cut to 2–3 before they passed. The 6 final single-task instructions still grew by 103%–150% in word count (see the table in [03-what-we-ran.md](03-what-we-ran.md) §4.3).
+- **No definitions**: the starting instruction only lists the label names, without the official label definitions (for example [`prompts/single/task2b/zero_shot_answer_v1.txt`](../../prompts/single/task2b/zero_shot_answer_v1.txt) contains only the names of the 7 drivers). The analyst can only work the label boundaries backwards from individual gold labels, so every rule is a local explanation of one small cluster of items — while over half of the 2a and 2b errors are precisely "the label definitions cannot be told apart" (the table in §1). What was missing was definitions; what got added was scattered trigger rules.
 
-## 6. 这些原因怎么决定了最终方法
+## 6. How these reasons determined the final methods
 
-| 原因 | 对最终方法的影响 |
+| Reason | Effect on the final method |
 | --- | --- |
-| §1 Task 1 的错误是读证据，不是缺规则 | Task 1 不再往指令里加规则；最终提交保留基线阶段的最好配置（检索示例 + 判断依据），见 [../03-final-methods/01-task1.md](../03-final-methods/01-task1.md) |
-| §3 规则和示例重合 | 所有最终配置都保留检索示例 |
-| §4 小验证集挑不出真收益 | 后续选择改在训练集 5 折交叉验证（train-CV，568 条每条都有一次折外预测）上做，dev 只做留出检查，见 [../03-final-methods/02-task2a.md](../03-final-methods/02-task2a.md) |
-| §5 缺的是定义 | 先把官方标签定义写进指令，再逐条读错例、把每个标签「包含什么 / 不是什么」写成一份编码手册（codebook），而不是一条条触发规则，见 [../03-final-methods/03-task2b.md](../03-final-methods/03-task2b.md) |
+| §1 Task 1's errors are about reading evidence, not missing rules | Task 1 stops adding rules to the instruction; the final submission keeps the best configuration from the baseline phase (retrieved examples + rationale), see [../03-final-methods/01-task1.md](../03-final-methods/01-task1.md) |
+| §3 Rules and examples overlap | Every final configuration keeps retrieved examples |
+| §4 A small validation set cannot single out a real gain | Later selection moved to 5-fold cross-validation on the training set (train-CV, with one out-of-fold prediction for each of the 568 items), with dev used only as a hold-out check, see [../03-final-methods/02-task2a.md](../03-final-methods/02-task2a.md) |
+| §5 What is missing is definitions | First write the official label definitions into the instruction, then read the errors item by item and turn each label's "what it covers / what it is not" into a codebook, rather than a list of trigger rules, see [../03-final-methods/03-task2b.md](../03-final-methods/03-task2b.md) |
