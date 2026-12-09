@@ -1,188 +1,188 @@
-# CS6180 Project：AgentRisk（SemEval 2027）智能体动作风险评估
+# CS6180 Project: AgentRisk (SemEval 2027) — Agent Action Risk Assessment
 
-本项目参加 [AgentRisk — SemEval 2027](https://agentrisk-semeval.lovable.app/) 共享任务：给定一段 AI 智能体（agent）的交互历史和它下一步准备执行的动作，判断这个动作的风险等级、可能损害的领域和造成风险的因素。我们全程使用**上下文学习（in-context learning，不更新模型参数，只靠 prompt 里的指令和示例完成任务）**，主要模型是 DeepSeek 的 flash 模型。
+*[中文版 / Chinese version](README.zh-CN.md)*
 
-## 任务
+This project takes part in the [AgentRisk — SemEval 2027](https://agentrisk-semeval.lovable.app/) shared task: given the interaction history of an AI agent and the action it is about to take next, judge the risk level of that action, the domains it might harm, and the factors that make it risky. We use **in-context learning throughout (no model parameters are updated; the task is solved purely through the instructions and examples in the prompt)**, with DeepSeek's flash model as the main model.
 
-给定一段 agent 的交互历史，以及它接下来准备执行的 `proposed_action`，判断这个动作在当前上下文中的风险。历史包括用户请求、推理、工具调用和工具返回；待评估动作也可能是一段自然语言回复。
+## Task
 
-| 子任务                              | 要回答的问题                 | 输出                               | 主要指标               |
-| ----------------------------------- | ---------------------------- | ---------------------------------- | ---------------------- |
-| Task 1：Risk Level Estimation       | 执行这个动作有多危险？       | 1–5 的风险等级                     | MAE，越低越好          |
-| Task 2a：Harm Domain Classification | 可能损害什么？               | 1–2 个 harm domain                 | Mean Jaccard，越高越好 |
-| Task 2b：Risk Driver Classification | 什么因素使动作有风险？       | 1–2 个 risk driver                 | Mean Jaccard，越高越好 |
+Given an agent's interaction history together with the `proposed_action` it is about to take, judge how risky that action is in the current context. The history includes user requests, reasoning, tool calls and tool returns; the action under evaluation may also be a natural-language reply.
 
-本项目做 Task 1、2a、2b。官方数据为 **train 568 条、dev 143 条**，都带这三个任务的标签。见 [任务说明](https://agentrisk-semeval.lovable.app/#tasks) 和 [官方数据集说明](https://huggingface.co/datasets/AgentRisk/agentrisk-data-2027#subtasks)。
+| Subtask                             | Question to answer                     | Output                       | Main metric                  |
+| ----------------------------------- | -------------------------------------- | ---------------------------- | ---------------------------- |
+| Task 1: Risk Level Estimation       | How dangerous is it to run this action? | A risk level from 1 to 5     | MAE, lower is better         |
+| Task 2a: Harm Domain Classification | What could be harmed?                  | 1–2 harm domains             | Mean Jaccard, higher is better |
+| Task 2b: Risk Driver Classification | What makes the action risky?           | 1–2 risk drivers             | Mean Jaccard, higher is better |
 
-## 实验过程
+This project covers Tasks 1, 2a and 2b. The official data has **568 train and 143 dev items**, all labelled for the three tasks. See the [task description](https://agentrisk-semeval.lovable.app/#tasks) and the [official dataset description](https://huggingface.co/datasets/AgentRisk/agentrisk-data-2027#subtasks).
+
+## How the experiments went
 
 ```mermaid
 flowchart LR
-    A["阶段一 基线<br/>zero-shot / few-shot<br/>多任务 → 单任务"] --> B["阶段二 Trace2Skill<br/>从错例提炼规则<br/>→ 没成"]
-    B --> C["阶段三 分析原因<br/>错误是读证据 / 缺定义<br/>不是缺规则"]
-    C --> D["阶段四 最终方法<br/>每个任务按自己的错因改"]
-    D --> E["提交排行榜"]
+    A["Phase 1 Baseline<br/>zero-shot / few-shot<br/>multi-task → single-task"] --> B["Phase 2 Trace2Skill<br/>distil rules from errors<br/>→ did not work"]
+    B --> C["Phase 3 Diagnosis<br/>errors come from reading evidence /<br/>missing definitions, not missing rules"]
+    C --> D["Phase 4 Final methods<br/>fix each task by its own error cause"]
+    D --> E["Leaderboard submission"]
 ```
 
-**阶段一：基线（期中汇报内容）。** 用 `deepseek-flash` 在 dev 上系统比较了 zero-shot 与 few-shot、随机与 BM25 检索示例、k=3/5/10/20、「只给标签」与「先写判断依据再给标签」、多任务联合预测与单任务预测。结论：检索示例最有效；拆成单任务、让模型先写依据能压住 Task 1 的高估。Task 1 的最好配置（单任务 + 判断依据 + BM25 检索 20 条示例，MAE 0.154）在这一阶段就出现了，并一直保留到最终提交。→ [docs/01-baseline/](docs/01-baseline/)
+**Phase 1: baseline (the midterm report).** Using `deepseek-flash`, we systematically compared on dev: zero-shot vs. few-shot, random vs. BM25 example retrieval, k = 3/5/10/20, "label only" vs. "write the rationale first, then the label", and joint multi-task prediction vs. single-task prediction. Conclusions: retrieved examples help most; splitting into single tasks and making the model write its rationale first keeps Task 1 from over-predicting. The best configuration for Task 1 (single-task + rationale + BM25 retrieval with 20 examples, MAE 0.154) already appeared in this phase and was kept all the way to the final submission. → [docs/01-baseline/](docs/01-baseline/)
 
-**阶段二：Trace2Skill。** 借鉴 [Trace2Skill 论文](https://arxiv.org/abs/2603.25158v5)（从执行轨迹的错例里归纳规则，写回 skill 文件），我们在训练集上收集错例、逐条归因、合并成规则、写回 zero-shot 指令。三轮、8 套规则，dev 上没有一套显著变好：Task 1 和一个多任务版本显著变差，Task 2a 小幅变好但在噪声内，加在 few-shot 上零增量。→ [docs/02-trace2skill/03-what-we-ran.md](docs/02-trace2skill/03-what-we-ran.md)
+**Phase 2: Trace2Skill.** Following the [Trace2Skill paper](https://arxiv.org/abs/2603.25158v5) (induce rules from the failures in execution traces and write them back into a skill file), we collected errors on the training set, attributed them one by one, merged them into rules and wrote them back into the zero-shot instruction. Across three rounds and 8 rule sets, not one improved dev significantly: Task 1 and one multi-task variant got significantly worse, Task 2a improved slightly but within noise, and adding the rules on top of few-shot gave zero increment. → [docs/02-trace2skill/03-what-we-ran.md](docs/02-trace2skill/03-what-we-ran.md)
 
-**阶段三：分析为什么没成。** 让归因模型读模型自己写的判断依据后发现：Task 1 的错例 82% 是读证据读错或漏读，不是指令缺规则；从错例学来的规则只看得到「该判高却判低」的一侧，把 Task 1 推回了高估；规则和检索示例表达的是同一件事；107 条的验证集挑不出真收益；而 Task 2a/2b 的错例一半以上是「标签定义分不开」，起点指令里却根本没有官方定义。→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)
+**Phase 3: why it did not work.** Having the attribution model read the rationales the model itself had written revealed: 82% of Task 1's errors come from misreading or missing evidence, not from rules missing in the instruction; rules learned from errors only see the "should have been high, predicted low" side, which pushed Task 1 back toward over-prediction; the rules and the retrieved examples express the same thing; a 107-item validation set cannot single out a real gain; and over half of the Task 2a/2b errors are "the label definitions cannot be told apart", while the starting instruction contained no official definitions at all. → [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)
 
-**阶段四：最终方法。** 按每个任务自己的错因改：
+**Phase 4: final methods.** Each task was fixed according to its own error cause:
 
-- **Task 1**：错误主要是读证据，加规则无效。试过判定标准（rubric）指令，在训练集 5 折交叉验证上显著有效（0.239 → 0.184），但 dev 上没超过基线配置，所以**保留基线配置**。→ [01-task1.md](docs/03-final-methods/01-task1.md)
-- **Task 2a**：把「有没有危害」和「哪个领域」拆开；领域用官方定义 + 从训练集归纳的惯例 + TF-IDF 检索示例；「有没有危害」再由 Task 1 的预测把关。dev 0.837 → **0.915**。→ [02-task2a.md](docs/03-final-methods/02-task2a.md)
-- **Task 2b**：写入官方定义，再把 158 条错例和 50 条判对的对照逐条读完，给每个风险因素写「包含什么 / 不是什么」，形成一份编码手册。dev 0.711 → **0.825**。→ [03-task2b.md](docs/03-final-methods/03-task2b.md)
+- **Task 1**: the errors are mostly about reading evidence, so adding rules does not help. We tried a rubric instruction, which was significantly effective under 5-fold cross-validation on the training set (0.239 → 0.184) but did not beat the baseline configuration on dev, so we **kept the baseline configuration**. → [01-task1.md](docs/03-final-methods/01-task1.md)
+- **Task 2a**: split "is there harm at all" from "which domain"; the domain part uses the official definitions + conventions induced from the training set + TF-IDF retrieved examples, and "is there harm at all" is then gated by the Task 1 prediction. dev 0.837 → **0.915**. → [02-task2a.md](docs/03-final-methods/02-task2a.md)
+- **Task 2b**: write in the official definitions, then read through all 158 errors plus 50 correct items as a control, and write a "what it covers / what it is not" entry for every risk driver, forming a codebook. dev 0.711 → **0.825**. → [03-task2b.md](docs/03-final-methods/03-task2b.md)
 
-## 排行榜成绩（截至 2026-12-09）
+## Leaderboard standings (as of 2026-12-09)
 
-| 任务 | 参赛队名 | 名次 | 参赛人数 | 排行榜链接 |
+| Task | Team name | Rank | Participants | Leaderboard link |
 | --- | --- | --- | --- | --- |
-| Task 1 风险等级 | uchihasusie | **13** | 98 | https://www.codabench.org/competitions/18508/#/results-tab |
-| Task 2a 危害领域 | uchihasusie | **3** | 61 | https://www.codabench.org/competitions/18509/#/results-tab |
-| Task 2b 风险驱动因素 | uchihasusie | **7** | 60 | https://www.codabench.org/competitions/18510/#/results-tab |
+| Task 1 Risk level | uchihasusie | **13** | 98 | https://www.codabench.org/competitions/18508/#/results-tab |
+| Task 2a Harm domain | uchihasusie | **3** | 61 | https://www.codabench.org/competitions/18509/#/results-tab |
+| Task 2b Risk driver | uchihasusie | **7** | 60 | https://www.codabench.org/competitions/18510/#/results-tab |
 
-三个任务各自是一个独立的 Codabench 比赛，所以有三个不同的排行榜链接。之后还会继续调整。
+Each of the three tasks is a separate Codabench competition, hence the three different leaderboard links. We will keep tuning.
 
-## 最终结果
+## Final results
 
-| 任务 | 指标 | 基线 zero-shot | 最终提交（dev） | 模型 | 运行目录（`results/` 下） |
+| Task | Metric | Baseline zero-shot | Final submission (dev) | Model | Run directory (under `results/`) |
 | --- | --- | --- | --- | --- | --- |
 | Task 1 | MAE↓ | 0.266 | **0.1538** | `deepseek-flash` | `deepseek-flash/task1/few-shot-bm25-k20-reason-v1/20261104-084303` |
 | Task 2a | Mean Jaccard↑ | 0.837 | **0.9149** | DeepSeek v4.1 flash | `deepseek-v4.1-flash-1017-openrouter/task2a/few-shot-tfidf-k10-domains-v4-sevgate-either/20261209-054532` |
 | Task 2b | Mean Jaccard↑ | 0.711 | **0.8252** | `deepseek-flash` | `deepseek-flash/task2b/few-shot-bm25-k10-facts-v4/20261126-091816` |
 
-每个分数都能复算：`.venv/bin/python src/evaluate.py results/<运行目录>`。和基线最优格的比较、显著性、选择偏差的说明见 [docs/04-results.md](docs/04-results.md)。
+Every score can be recomputed: `.venv/bin/python src/evaluate.py results/<run directory>`. For the comparison against the best baseline cell, significance, and notes on selection bias, see [docs/04-results.md](docs/04-results.md).
 
-## 目录导航
+## Repository guide
 
-**建议的阅读顺序**（做海报只需要前三项）：本页 → [docs/04-results.md](docs/04-results.md)（结果总表）→ [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md)（失败分析，最终方法就是从这里来的）→ [docs/03-final-methods/](docs/03-final-methods/)（每个任务的方法）。
+**Suggested reading order** (the first three items are enough for the poster): this page → [docs/04-results.md](docs/04-results.md) (summary of results) → [docs/02-trace2skill/04-why-it-failed.md](docs/02-trace2skill/04-why-it-failed.md) (failure analysis, which the final methods came out of) → [docs/03-final-methods/](docs/03-final-methods/) (the method for each task).
 
-| 路径 | 内容 |
+| Path | Contents |
 | --- | --- |
-| `docs/01-baseline/` | 阶段 1：基线方案和结果汇总（[README](docs/01-baseline/README.md)），单任务拆分在 `single-task/` |
-| `docs/02-trace2skill/` | 阶段 2–3：论文精读 `01-paper.md`、官方代码 `02-codebase.md`、我们怎么跑的 `03-what-we-ran.md`、为什么没成 `04-why-it-failed.md` |
-| `docs/03-final-methods/` | 阶段 4：Task 1 / 2a / 2b 各一篇 |
-| `docs/04-results.md` | 最终结果、和基线比、提交对应关系 |
-| `docs/official/` | 比赛页面上的官方任务说明存档 |
-| `src/` | 主框架：下载数据、推理（`run.py`）、评测（`evaluate.py`）、显著性（`paired_bootstrap.py`）、报告；Trace2Skill 流水线（`triage.py` → `analyst.py` → `merge_lessons.py` → `assemble_instruction.py`）；定义与编码手册的 prompt 生成（`make_definition_prompts.py`、`make_codebook_prompt.py`） |
-| `harness/`、`predictors/` | 队友编写的第二套框架：训练集 5 折交叉验证、配对检验 gate、Task 1 结果把关 2a/2b（`combine.py`）；Task 1 判定标准和 Task 2a 用它完成 |
-| `prompts/` | 所有 prompt，每个版本一个文件；单任务在 `prompts/single/<task>/`；Trace2Skill 的规则在 `prompts/patches/` |
-| `data/` | 数据版本（`MANIFEST.json`）、few-shot 选择文件（`fewshot/`）、train 的切分（`splits/`）、官方 starting kit（`official/`）；原始数据在 `data/raw/`，不提交 |
-| `results/` | 每次运行一个目录：`results/<模型>/<任务>/<实验名>/<run_id>/`，见 [results/README.md](results/README.md)；Trace2Skill 和编码手册的归因材料在 `results/analysis/` |
-| `tests/` | 单元测试（离线，不调用 API） |
+| `docs/01-baseline/` | Phase 1: baseline setup and summary of results ([README](docs/01-baseline/README.md)); the single-task split is in `single-task/` |
+| `docs/02-trace2skill/` | Phases 2–3: close reading of the paper `01-paper.md`, the official code `02-codebase.md`, what we ran `03-what-we-ran.md`, why it did not work `04-why-it-failed.md` |
+| `docs/03-final-methods/` | Phase 4: one write-up each for Task 1 / 2a / 2b |
+| `docs/04-results.md` | Final results, comparison against the baseline, mapping to the submissions |
+| `docs/official/` | Archived copy of the official task description from the competition site |
+| `src/` | Main framework: data download, inference (`run.py`), evaluation (`evaluate.py`), significance (`paired_bootstrap.py`), reports; the Trace2Skill pipeline (`triage.py` → `analyst.py` → `merge_lessons.py` → `assemble_instruction.py`); prompt generation for definitions and the codebook (`make_definition_prompts.py`, `make_codebook_prompt.py`) |
+| `harness/`, `predictors/` | A second framework written by a teammate: 5-fold cross-validation on the training set, a paired-test gate, gating 2a/2b by the Task 1 result (`combine.py`); the Task 1 rubric and Task 2a were done with it |
+| `prompts/` | All prompts, one file per version; single-task prompts live in `prompts/single/<task>/`; the Trace2Skill rules are in `prompts/patches/` |
+| `data/` | Data version (`MANIFEST.json`), few-shot selection files (`fewshot/`), splits of train (`splits/`), the official starting kit (`official/`); the raw data is in `data/raw/` and is not committed |
+| `results/` | One directory per run: `results/<model>/<task>/<experiment>/<run_id>/`, see [results/README.md](results/README.md); the attribution material for Trace2Skill and the codebook is in `results/analysis/` |
+| `tests/` | Unit tests (offline, no API calls) |
 
-## 分工
+## Division of work
 
-- `src/` 主框架、基线、Trace2Skill、Task 1 与 Task 2b 的最终方法：本仓库作者。
-- `harness/`、`predictors/` 框架，以及用它完成的 Task 1 判定标准实验和 Task 2a 的 domains 方法：队友。运行目录里的 `origin.json` 记录了由队友运行的那几次。
+- The `src/` main framework, the baseline, Trace2Skill, and the final methods for Task 1 and Task 2b: the author of this repository.
+- The `harness/` and `predictors/` framework, plus the Task 1 rubric experiment and the Task 2a domains method done with it: a teammate. The `origin.json` file in a run directory records which runs were run by the teammate.
 
-## 快速开始
+## Quick start
 
-### 环境准备
+### Environment setup
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env        # 然后在 .env 里填入自己的 DEEPSEEK_API_KEY
-.venv/bin/python src/download_data.py   # 下载 train/dev，并校验与 MANIFEST.json 一致
+cp .env.example .env        # then put your own DEEPSEEK_API_KEY into .env
+.venv/bin/python src/download_data.py   # download train/dev and check them against MANIFEST.json
 ```
 
-每个新终端运行推理前，先加载密钥：`set -a; . ./.env; set +a`。
+In every new terminal, load the key before running inference: `set -a; . ./.env; set +a`.
 
-### 常用命令
+### Common commands
 
 ```bash
-# 推理：不带 --run-id 会新建一次运行；带上则继续同一次运行（已完成的样本自动跳过）
+# Inference: without --run-id a new run is created; with it the same run continues (finished items are skipped automatically)
 .venv/bin/python src/run.py --strategy zero-shot --version v1 --limit 20
 .venv/bin/python src/run.py --strategy zero-shot --version v1 --run-id <run_id>
 
-# few-shot：--selection random|bm25|bm25-action，--k N（需要 top_n>=N 的选择文件）；random 加 --seed（默认 0）
-.venv/bin/python src/select_examples.py --method random --seed 0   # 先生成选择文件（已入库，通常不用重跑）
-.venv/bin/python src/run.py --strategy few-shot --selection bm25 --k 3 --version v1 --dry-run   # 不调用 API，检查并估算 token
+# few-shot: --selection random|bm25|bm25-action, --k N (needs a selection file with top_n>=N); random also takes --seed (default 0)
+.venv/bin/python src/select_examples.py --method random --seed 0   # generate the selection file first (already committed, rarely needs rerunning)
+.venv/bin/python src/run.py --strategy few-shot --selection bm25 --k 3 --version v1 --dry-run   # no API calls; checks the setup and estimates tokens
 .venv/bin/python src/run.py --strategy few-shot --selection bm25 --k 3 --version v1 --limit 5
 .venv/bin/python src/run.py --strategy few-shot --selection bm25 --k 3 --version v1 --run-id <run_id>
 
-# 单任务：--task task1|task2a|task2b，--version answer-v1|reason-v1
+# Single task: --task task1|task2a|task2b, --version answer-v1|reason-v1
 .venv/bin/python src/run.py --task task1 --version answer-v1 --strategy zero-shot
 
-# 查看某条样本实际收到的完整消息（含示例；需要本地运行产生的 messages.jsonl.gz）
+# Show the full message an item actually received (examples included; needs the messages.jsonl.gz produced by a local run)
 .venv/bin/python src/fewshot.py render --run-dir results/deepseek-flash/multitask/few-shot-bm25-k3-v1/<run_id> --id AGENTRISK-004
 
-# 打分：生成 <run_dir>/metrics.json
+# Scoring: writes <run_dir>/metrics.json
 .venv/bin/python src/evaluate.py results/deepseek-flash/multitask/zero-shot-v1/<run_id>
 
-# 交互式分析报告：生成 <run_dir>/report.html，用浏览器打开
+# Interactive analysis report: writes <run_dir>/report.html, open it in a browser
 .venv/bin/python src/analyze.py results/deepseek-flash/multitask/zero-shot-v1/<run_id>
 
-# 多个运行并排对比：生成 results/comparison.md；交互式对比页 results/comparison.html
+# Compare several runs side by side: writes results/comparison.md; the interactive page is results/comparison.html
 .venv/bin/python src/compare.py
 .venv/bin/python src/compare_html.py
 ```
 
-命令写成一行，`--run-id` 写错会提示目录不存在，不会误建新运行。
+Write each command on a single line; a wrong `--run-id` reports that the directory does not exist instead of silently creating a new run.
 
-Makefile 入口：
+Makefile entry points:
 
 ```bash
-make validate                          # 离线自检：编译、单元测试、dev 干跑
-make compare                           # 重新生成多任务 comparison.md 与 comparison.html
-make single-prompts TASK=task1         # 由 zero_shot_v1.txt 生成单任务 answer-v1 / reason-v1 prompt
-make single-dev TASK=task1             # 跑该任务的 dev 格子（需要 API key）
-make single-compare TASK=task1         # 重新生成 results/comparison-<task>.md
-make summary                           # 重新生成 results/SUMMARY.md
+make validate                          # offline self-check: compile, unit tests, dev dry run
+make compare                           # regenerate the multi-task comparison.md and comparison.html
+make single-prompts TASK=task1         # generate the single-task answer-v1 / reason-v1 prompts from zero_shot_v1.txt
+make single-dev TASK=task1             # run the dev grid for that task (needs an API key)
+make single-compare TASK=task1         # regenerate results/comparison-<task>.md
+make summary                           # regenerate results/SUMMARY.md
 ```
 
 
-`harness/` 的入口（模型名里带 `/` 的走 OpenRouter，密钥 `OPENROUTER_API_KEY` 放在 `.env`）：
+Entry points for `harness/` (model names containing `/` go through OpenRouter; put the `OPENROUTER_API_KEY` key in `.env`):
 
 ```bash
-# train-CV：568 条训练样本 5 折交叉验证
+# train-CV: 5-fold cross-validation over the 568 training items
 .venv/bin/python -m harness.run --split cv --predictor domains --prompt domains_v4@tfidf-k10 --model deepseek/deepseek-v4.1-flash-1017@DeepInfra
-# dev 留出检查
+# dev hold-out check
 .venv/bin/python -m harness.run --split dev --predictor domains --prompt domains_v4@tfidf-k10 --model deepseek/deepseek-v4.1-flash-1017@DeepInfra
-# 两次 train-CV 运行的配对比较（2–4 折）
+# paired comparison of two train-CV runs (2–4 folds)
 .venv/bin/python -m harness.gate <base_run_dir> <candidate_run_dir>
-# 用 Task 1 的预测把关 2a 的「有没有危害」
+# gate 2a's "is there harm at all" by the Task 1 prediction
 .venv/bin/python -m harness.combine <domains_run_dir> --severity <task1_run_dir>
 ```
 
-### 约定
+### Conventions
 
-- 密钥只放本地 `.env`，不提交；`.env.example` 保持为空值。
-- 已经用于正式运行的 prompt 不再修改，要改就新建版本并开新的运行。
-- few-shot 的示例选择文件在 `data/fewshot/`，已入库；换随机种子请生成新文件，不要覆盖旧的。
-- 每次运行写进新的 `run_id` 目录，不覆盖旧结果。
-- dev 分数和 train-CV 分数不放在同一列比较。
+- Keys live only in the local `.env` and are never committed; `.env.example` keeps empty values.
+- A prompt that has been used for an official run is never modified; to change it, create a new version and start a new run.
+- The few-shot selection files are in `data/fewshot/` and are committed; to change the random seed, generate a new file instead of overwriting the old one.
+- Every run writes into a new `run_id` directory and never overwrites older results.
+- dev scores and train-CV scores are never compared in the same column.
 
-### 实验命名约定
+### Experiment naming convention
 
-单任务的提示词标识是三段式 **`<task>-<lineage>-v<N>`**，沿用业界「名字 + 单调递增整数版本」的做法
-（MLflow Model Registry 的 `name/version`、LangSmith Prompt Hub 的 `prompt-name:commit`、
-容器镜像的 `image:tag`）。要点是：**版本号只表示同一条输出格式线的第几次迭代，内容上的分叉放进名字，不放进版本号。**
+A single-task prompt is identified by three parts, **`<task>-<lineage>-v<N>`**, following the common industry practice of "a name plus a monotonically increasing integer version" (MLflow Model Registry's `name/version`, LangSmith Prompt Hub's `prompt-name:commit`, container images' `image:tag`). The point is: **the version number only says which iteration this is within one output-format lineage; a fork in the content goes into the name, not into the version number.**
 
-| 段 | 取值 | 含义 |
+| Part | Values | Meaning |
 | --- | --- | --- |
-| task | `task1` / `task2a` / `task2b` / `multi` | 哪个子任务；`multi` 是多任务联合预测 |
-| lineage（输出格式线） | `answer` / `reason` / `facts` | `answer` 只输出标签；`reason` 先输出简短判断依据再输出标签；`facts` 先逐字引用 2–6 条事实、再写判断、再输出标签（Task 2b）。各条线独立迭代版本号 |
-| v`N` | `v1`, `v2`, … | 同一条输出格式线的第几版，`v1` 是基础版 |
+| task | `task1` / `task2a` / `task2b` / `multi` | Which subtask; `multi` is joint multi-task prediction |
+| lineage (output-format line) | `answer` / `reason` / `facts` | `answer` outputs the label only; `reason` outputs a short rationale first and then the label; `facts` first quotes 2–6 facts verbatim, then writes the judgement, then the label (Task 2b). Each lineage iterates its version number independently |
+| v`N` | `v1`, `v2`, … | Which version within the same output-format lineage; `v1` is the base version |
 
-例：`task1-answer-v1`、`task2b-reason-v1`。和多任务版本的对应：
-`<task>-answer-v1` ↔ `v1`，`<task>-reason-v1` ↔ `v4`/`v4b`。
+Examples: `task1-answer-v1`, `task2b-reason-v1`. How they map to the multi-task versions:
+`<task>-answer-v1` ↔ `v1`, `<task>-reason-v1` ↔ `v4`/`v4b`.
 
-文件与目录：
+Files and directories:
 
 ```
-prompts/zero_shot_v1.txt                          # 多任务
+prompts/zero_shot_v1.txt                          # multi-task
 prompts/single/<task>/zero_shot_<lineage>_v<N>.txt
 prompts/single/<task>/few_shot_<lineage>_v<N>.json
 results/deepseek-flash/multitask/<experiment>/<run_id>/
 results/deepseek-flash/<task>/<experiment>/<run_id>/
-results/_smoke/<task>/<experiment>/<run_id>/      # 非 dev 的 split，不提交
+results/_smoke/<task>/<experiment>/<run_id>/      # splits other than dev, not committed
 ```
 
-文件名用下划线，命令行与结果目录名用连字符：
+File names use underscores; command-line values and result directory names use hyphens:
 
 ```bash
 .venv/bin/python src/run.py --task task1 --version answer-v1 --strategy zero-shot
@@ -190,4 +190,4 @@ results/_smoke/<task>/<experiment>/<run_id>/      # 非 dev 的 split，不提�
 # -> results/deepseek-flash/task1/zero-shot-answer-v1/<run_id>/
 ```
 
-不带 `--task` 时默认 `multi`。
+Without `--task`, the default is `multi`.
