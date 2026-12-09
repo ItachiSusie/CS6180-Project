@@ -1,82 +1,82 @@
 # Results
 
-目录结构：`results/<模型>/<任务>/<实验名>/<run_id>/`，`<任务>` 是 `multitask`（多任务联合预测）或 `task1` / `task2a` / `task2b`（单任务），另有 `single-merged/`（三个单任务预测按 `example_id` 合并），`run_id` 是运行开始时的时间戳。每次运行一个独立目录，不覆盖旧结果。
+Directory layout: `results/<model>/<task>/<experiment>/<run_id>/`, where `<task>` is `multitask` (joint multi-task prediction) or `task1` / `task2a` / `task2b` (single task), with `single-merged/` holding the three single-task predictions merged on `example_id`, and `run_id` is the timestamp at which the run started. Each run gets its own directory and never overwrites older results.
 
-实验名：
+Experiment names:
 
-| 实验名 | 含义 |
+| Experiment name | Meaning |
 | --- | --- |
-| `zero-shot-v1` | zero-shot，prompt 版本 v1 |
-| `few-shot-random-s<seed>-k<k>-v1` | 每条 dev 样本随机抽 k 个 train 示例，种子 `<seed>` |
-| `few-shot-bm25-k<k>-v1` | 每条 dev 样本用 BM25（只用 `formatted_interaction`）检索 k 个最相似的 train 示例 |
-| `few-shot-bm25-action-k<k>-v1` | 同上，检索文本加上 `proposed_action` |
-| `zero-shot-v4` / `few-shot-*-v4` | 换成 `prompts/zero_shot_v4.txt`：先写简短判断依据再输出标签，标签定义与 v1 相同 |
-| `few-shot-*-v4b` | 与 v4 同一份 system prompt，在最后一条用户消息加格式提醒（`prompts/few_shot_v4b.json`） |
-| `<task>/zero-shot-{answer,reason}-v1`、`<task>/few-shot-*-{answer,reason}-v1` | 单任务：`answer` 只输出标签，`reason` 先写依据再输出标签 |
-| `multitask/zero-shot-v2`、`multitask/few-shot-bm25-k10-v2`、`multitask/zero-shot-v5` | Trace2Skill：在 v1 / v4 指令上加入从错例提炼的规则（[docs/02-trace2skill/03-what-we-ran.md](../docs/02-trace2skill/03-what-we-ran.md)） |
-| `<task>/zero-shot-{answer,reason}-v2` | Trace2Skill：单任务 v1 指令加规则 |
-| `task2b/*-facts-v1`、`*-facts-v3`、`*-facts-v4` | Task 2b 的 facts 线：v1 先引事实再判断，v3 加官方定义，v4 再加编码手册（[docs/03-final-methods/03-task2b.md](../docs/03-final-methods/03-task2b.md)） |
+| `zero-shot-v1` | zero-shot, prompt version v1 |
+| `few-shot-random-s<seed>-k<k>-v1` | k training examples drawn at random for each dev item, with seed `<seed>` |
+| `few-shot-bm25-k<k>-v1` | the k most similar training examples retrieved with BM25 for each dev item (using `formatted_interaction` only) |
+| `few-shot-bm25-action-k<k>-v1` | the same, with `proposed_action` added to the retrieval text |
+| `zero-shot-v4` / `few-shot-*-v4` | switched to `prompts/zero_shot_v4.txt`: a short rationale first and then the labels, with the same label definitions as v1 |
+| `few-shot-*-v4b` | the same system prompt as v4, with a format reminder appended to the last user message (`prompts/few_shot_v4b.json`) |
+| `<task>/zero-shot-{answer,reason}-v1`, `<task>/few-shot-*-{answer,reason}-v1` | single task: `answer` outputs the label only, `reason` writes the rationale first and then the label |
+| `multitask/zero-shot-v2`, `multitask/few-shot-bm25-k10-v2`, `multitask/zero-shot-v5` | Trace2Skill: rules distilled from errors added on top of the v1 / v4 instructions ([docs/02-trace2skill/03-what-we-ran.md](../docs/02-trace2skill/03-what-we-ran.md)) |
+| `<task>/zero-shot-{answer,reason}-v2` | Trace2Skill: rules added to the single-task v1 instruction |
+| `task2b/*-facts-v1`, `*-facts-v3`, `*-facts-v4` | Task 2b's facts lineage: v1 quotes facts before judging, v3 adds the official definitions, v4 adds the codebook on top ([docs/03-final-methods/03-task2b.md](../docs/03-final-methods/03-task2b.md)) |
 
-末尾的 `v1` 是 few-shot 拼装规范 `prompts/few_shot_v1.json` 的版本，不表示种子。换种子请看实验名里的 `s<seed>`。每个运行的 `config.json` 记录了 selection / seed / k 和选择文件的 SHA-256。
+The trailing `v1` is the version of the few-shot assembly spec `prompts/few_shot_v1.json`, not a seed. For the seed, see `s<seed>` in the experiment name. Each run's `config.json` records the selection / seed / k and the SHA-256 of the selection file.
 
-## 正式 baseline
+## Official baselines
 
-| 运行 | 说明 |
+| Run | Description |
 | --- | --- |
-| `deepseek-flash/multitask/zero-shot-v1/20261022-051556/` | zero-shot v1，完整 dev，143/143 条合法预测 |
-| `deepseek-flash/multitask/few-shot-random-s0-k{3,5,10}-v1/` | few-shot 随机组，seed 0，各 143/143 |
-| `deepseek-flash/multitask/few-shot-bm25-k{3,5,10}-v1/` | few-shot BM25 组，各 143/143 |
-| `deepseek-flash/multitask/few-shot-random-s0-k20-v1/20261027-225811/` | 随机组 k=20（selection `random_seed0_top20.json`），143/143 |
-| `deepseek-flash/multitask/few-shot-bm25-k20-v1/20261027-225802/` | BM25 组 k=20（selection `bm25_dev_top20.json`），143/143 |
+| `deepseek-flash/multitask/zero-shot-v1/20261022-051556/` | zero-shot v1, full dev, 143/143 valid predictions |
+| `deepseek-flash/multitask/few-shot-random-s0-k{3,5,10}-v1/` | few-shot random group, seed 0, 143/143 each |
+| `deepseek-flash/multitask/few-shot-bm25-k{3,5,10}-v1/` | few-shot BM25 group, 143/143 each |
+| `deepseek-flash/multitask/few-shot-random-s0-k20-v1/20261027-225811/` | random group k=20 (selection `random_seed0_top20.json`), 143/143 |
+| `deepseek-flash/multitask/few-shot-bm25-k20-v1/20261027-225802/` | BM25 group k=20 (selection `bm25_dev_top20.json`), 143/143 |
 
-## harness 的运行
+## Runs from `harness/`
 
-`harness/` 的运行同样放在 `results/<模型>/<任务>/<实验名>/<run_id>/`，模型目录是 `deepseek-v4.1-flash-1017-openrouter/`。实验名规则：
+Runs from `harness/` go in the same `results/<model>/<task>/<experiment>/<run_id>/` layout, with the model directory `deepseek-v4.1-flash-1017-openrouter/`. The experiment-name rule:
 
-`<zero-shot | few-shot-<检索方法>-k<k>>-<prompt>[-traincv][-sevgate-<规则>]`
+`<zero-shot | few-shot-<retrieval method>-k<k>>-<prompt>[-traincv][-sevgate-<rule>]`
 
-| 段 | 含义 |
+| Part | Meaning |
 | --- | --- |
-| `zero-shot` / `few-shot-tfidf-k10` / `few-shot-bm25-k5` | 不附示例 / 附 TF-IDF 检索的 10 条 / 附 BM25 选择文件的前 5 条（和 `src/` 的 few-shot 用同一份 `data/fewshot/bm25_dev_top20.json`） |
-| `<prompt>` | `prompts/single/<task>/` 下的 prompt 名，如 `domains-v4`、`rubric-v2`、`rubric-v2zs`（去掉校准案例的版本） |
-| `-traincv` | 训练集 5 折交叉验证（568 条都有一次折外预测）；没有这个后缀的是 dev |
-| `-sevgate-either` | 「有没有危害」由模型 **或** Task 1 预测（≥2 级）任一说有就算有（`harness/combine.py`） |
+| `zero-shot` / `few-shot-tfidf-k10` / `few-shot-bm25-k5` | no examples / 10 examples retrieved with TF-IDF / the first 5 entries of the BM25 selection file (the same `data/fewshot/bm25_dev_top20.json` that `src/`'s few-shot uses) |
+| `<prompt>` | the prompt name under `prompts/single/<task>/`, such as `domains-v4`, `rubric-v2` or `rubric-v2zs` (the version with the calibration cases removed) |
+| `-traincv` | 5-fold cross-validation on the training set (one out-of-fold prediction for each of the 568 items); without this suffix the run is on dev |
+| `-sevgate-either` | "is there harm" is decided by the model **or** the Task 1 prediction (level ≥2) — either one saying yes counts as yes (`harness/combine.py`) |
 
-harness 运行目录里的文件和 `src/` 的不同：没有 `raw_responses.jsonl`，逐条的推理和用量在 `details.jsonl`，汇总在 `report.json` / `report.txt`；`config.json` 的格式与 `src/` 兼容，所以都能用 `src/evaluate.py` 复算。由队友运行的目录另有 `origin.json`（运行人、起止时间，UTC-5）；这两次只留下了预测和报告，能复算分数，不能从缓存重放。
+The files in a harness run directory differ from `src/`'s: there is no `raw_responses.jsonl`, the per-item reasoning and usage are in `details.jsonl`, and the summary is in `report.json` / `report.txt`; the `config.json` format is compatible with `src/`, so everything can still be recomputed with `src/evaluate.py`. A directory produced by a teammate also contains `origin.json` (who ran it, and the start and end times in UTC-5); those two runs left only the predictions and the report behind, so their scores can be recomputed but they cannot be replayed from the cache.
 
-## 归因材料（`analysis/`）
+## Attribution material (`analysis/`)
 
-| 目录 | 内容 |
+| Directory | Contents |
 | --- | --- |
-| `analysis/<task>/20261104-*/lessons.jsonl` | Trace2Skill 单任务的逐条归因（每个任务两条线各一份），字段见 `src/analyst.py` |
-| `analysis/task2b/20261110-061815-codebook/` | Task 2b 编码手册：错例盘点、208 页逐条阅读、主题归纳、最终插入 prompt 的文字（`definition_draft.md`） |
+| `analysis/<task>/20261104-*/lessons.jsonl` | Trace2Skill's item-by-item attribution for the single tasks (one file per lineage per task); for the fields see `src/analyst.py` |
+| `analysis/task2b/20261110-061815-codebook/` | The Task 2b codebook: the error inventory, the 208 pages of item-by-item reading, the themes, and the text finally inserted into the prompt (`definition_draft.md`) |
 
-## 汇总
+## Summaries
 
-- **[SUMMARY.md](SUMMARY.md)：单任务 vs 多任务的主表**（`python src/make_summary.py` 生成，不要手改）。
-  每个子任务一张表，行是配置（zero-shot / few-shot random / few-shot BM25），
-  两列是无推理与有推理两条输出格式线，另有三任务合并后的「三字段全对」对照和 run_id 附录。
+- **[SUMMARY.md](SUMMARY.md): the main single-task vs. multi-task table** (generated by `python src/make_summary.py`; do not edit by hand).
+  One table per subtask, with configurations as rows (zero-shot / few-shot random / few-shot BM25)
+  and the two output-format lineages (without and with reasoning) as columns, plus an "all three fields correct" comparison over the merged tasks and a run_id appendix.
 - [comparison-task1.md](comparison-task1.md) / [comparison-task2a.md](comparison-task2a.md) /
-  [comparison-task2b.md](comparison-task2b.md)：单任务的逐条样本细表（`python src/compare.py --task <task>` 生成）。
-- [comparison.md](comparison.md)：多任务 20 个运行并排对比（`python src/compare.py` 生成，不要手改）。
-- [comparison.html](comparison.html)：同一批运行的交互版（`python src/compare_html.py` 生成）。k 曲线可切三个指标、排行榜可点开混淆矩阵、样本级对比可选任意两个运行。单文件，离线可开。
-- [few-shot-error-analysis.md](few-shot-error-analysis.md)：10 月 25 日的 few-shot 错误分析草稿。
+  [comparison-task2b.md](comparison-task2b.md): the per-item detail tables for the single tasks (generated by `python src/compare.py --task <task>`).
+- [comparison.md](comparison.md): 20 multi-task runs side by side (generated by `python src/compare.py`; do not edit by hand).
+- [comparison.html](comparison.html): the interactive version of the same runs (generated by `python src/compare_html.py`). The k curves can switch between the three metrics, the leaderboard opens confusion matrices, and the item-level comparison can take any two runs. A single file that opens offline.
+- [few-shot-error-analysis.md](few-shot-error-analysis.md): the 25 October draft of the few-shot error analysis.
 
-## 每个运行目录里的文件
+## The files in each run directory
 
-| 文件 | 内容 |
+| File | Contents |
 | --- | --- |
-| `prompt.txt` | 本次实际使用的 system prompt |
-| `prompt_preview.txt` | 仅 few-shot：第一条样本收到的完整消息，可读 |
-| `messages.jsonl.gz` | 仅 few-shot：每条样本实际发出的完整消息（含示例）；用 `python src/fewshot.py render --run-dir <run_dir> --id <example_id>` 查看某一条。**本地生成，不入库**（k=20 时单个 3–4 MB），clone 后需自己重跑才有 |
-| `config.json` | 数据版本和 hash、模型、参数、prompt hash、SDK 版本、每次启动的记录 |
-| `predictions.jsonl` | 每条样本的 `example_id` 和三个预测字段 |
-| `raw_responses.jsonl` | 每次尝试的原始响应、耗时、错误和 token 用量（重试也在里面）。随 run 目录提交；`few-shot-bm25-action-k{3,5,10}-v1` 三个运行缺这个文件，`evaluate.py` 对它们只重算分数，token 用量沿用 `metrics.json` |
-| `metrics.json` | `evaluate.py` 生成：样本数、成功/失败数、三个指标、token 总量 |
-| `report.html` | `analyze.py` 生成：交互式分析报告，双击用浏览器打开 |
-| `error_analysis.md` | 人工写的错误分析和下一轮假设（zero-shot 的还没有；few-shot 的见上面的汇总文件） |
+| `prompt.txt` | The system prompt actually used for this run |
+| `prompt_preview.txt` | few-shot only: the full message the first item received, in readable form |
+| `messages.jsonl.gz` | few-shot only: the full message actually sent for each item (examples included); view one with `python src/fewshot.py render --run-dir <run_dir> --id <example_id>`. **Generated locally, not committed** (3–4 MB each at k=20), so after a clone you have to rerun to get it |
+| `config.json` | The data version and hash, the model, the parameters, the prompt hash, the SDK version, and a record of each start |
+| `predictions.jsonl` | Each item's `example_id` and three predicted fields |
+| `raw_responses.jsonl` | The raw response, elapsed time, errors and token usage of every attempt (retries included). Committed along with the run directory; the three `few-shot-bm25-action-k{3,5,10}-v1` runs lack this file, so `evaluate.py` only recomputes their scores and carries the token usage over from `metrics.json` |
+| `metrics.json` | Generated by `evaluate.py`: item count, successes/failures, the three metrics, and total tokens |
+| `report.html` | Generated by `analyze.py`: the interactive analysis report; double-click to open it in a browser |
+| `error_analysis.md` | A hand-written error analysis and the hypotheses for the next round (not yet written for zero-shot; for few-shot see the summary files above) |
 
-## 其他
+## Other
 
-- `_smoke/` 是本地试跑结果（如用 train 前几条检查 API），不提交。
-- `predictions.jsonl` 是本地结果格式，不是已确认的比赛提交格式。
+- `_smoke/` holds local trial runs (such as checking the API on the first few train items) and is not committed.
+- `predictions.jsonl` is the local result format, not a confirmed competition submission format.

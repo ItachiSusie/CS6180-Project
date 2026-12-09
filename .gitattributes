@@ -1,5 +1,5 @@
-# 不计入 GitHub 语言统计（Linguist）的 HTML
-# 生成的报告与对比页：标记为生成文件（也会在 diff 中默认折叠）
+# HTML excluded from GitHub's language statistics (Linguist)
+# Generated reports and comparison pages: marked as generated (also collapsed by default in diffs)
 results/**/*.html linguist-generated=true
-# 其余 HTML（模板、Pages 入口）：不参与语言检测
+# All other HTML (templates, the Pages entry point): excluded from language detection
 *.html linguist-detectable=false
