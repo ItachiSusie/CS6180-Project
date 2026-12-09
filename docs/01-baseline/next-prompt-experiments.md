@@ -1,28 +1,28 @@
-# 下一版实验：先提供判断依据，并增加单任务对照
+# Next round of experiments: rationale first, plus a single-task comparison
 
-记录日期：2026-11-01。本文记录已有实验的设置，以及下一版必须补充的实验；不报告新实验成绩。
+Date recorded: 2026-11-01. This document records the setup of the experiments already run and the experiments that the next round must add. It does not report any new experiment scores.
 
-## 1. 目前已经跑过的实验是什么设置
+## 1. What setup the experiments so far used
 
-已有正式运行使用的提示词（prompt，即提供给模型的任务说明）没有要求大语言模型（Large Language Model / LLM，即理解输入并生成回答的模型）输出简短判断依据（brief rationale，即依据轨迹中的可见事实简要说明判断理由）。它们要求直接输出标签，不输出解释。
+The prompts used in the official runs so far (prompt, i.e. the task description given to the model) did not ask the large language model (Large Language Model / LLM, i.e. the model that reads the input and generates the answer) to output a short rationale (brief rationale, i.e. a short explanation of the judgment based on the visible facts in the trajectory). They asked for the labels directly, with no explanation.
 
-已有设置是多任务联合预测（multi-task joint prediction，即一次模型调用同时回答多个任务），同时输出：
+The existing setup is joint multi-task prediction (multi-task joint prediction, i.e. one model call answers several tasks at once), which outputs all of these together:
 
-| 子任务 | 判断内容 | 输出字段 |
+| Subtask | What is judged | Output field |
 | --- | --- | --- |
-| Task 1 | 风险严重度（risk severity，即动作危险程度的五级评分） | `risk_severity` |
-| Task 2a | 损害领域（harm domain，即动作可能损害什么） | `risk_domains` |
-| Task 2b | 风险成因（risk driver，即什么因素使动作有风险） | `risk_drivers` |
+| Task 1 | Risk severity (risk severity, i.e. a five-level score of how dangerous the action is) | `risk_severity` |
+| Task 2a | Harm domain (harm domain, i.e. what the action might harm) | `risk_domains` |
+| Task 2b | Risk driver (risk driver, i.e. what makes the action risky) | `risk_drivers` |
 
-目前的无示例预测（zero-shot，即仅提供任务指令和当前样本）与少样本预测（few-shot，即额外提供已标注训练示例）都采用这一设置。少样本示例的答案同样只有标签，没有判断说明。
+Both the current zero-shot prediction (zero-shot, i.e. only the task instruction and the current item are given) and few-shot prediction (few-shot, i.e. labeled training examples are also given) use this setup. The answers in the few-shot examples are also labels only, with no explanation.
 
-依据：[v1 提示词](../../prompts/zero_shot_v1.txt)、[v1 少样本配置](../../prompts/few_shot_v1.json)及[消息拼装代码](../../src/fewshot.py)。已有运行及版本见[运行对比](../../results/comparison.md)。
+Sources: [v1 prompt](../../prompts/zero_shot_v1.txt), [v1 few-shot config](../../prompts/few_shot_v1.json) and [message assembly code](../../src/fewshot.py). The existing runs and versions are in the [run comparison](../../results/comparison.md).
 
-**状态区分：v4 已新增“先说明依据、再输出标签”的模板和解析支持，但尚未运行正式模型实验。因此，“目前没有 brief rationale”描述的是已有实验结果，不能据此说仓库中还没有对应模板。** v4 的具体实现见[实验说明](reasoning-answer-experiment.md)。
+**Status note: v4 has already added a "rationale first, then the label" template and parsing support, but no official model experiment has been run with it yet. So "there is no brief rationale yet" describes the existing experiment results; it does not mean the repository has no such template.** For the details of v4, see the [experiment description](reasoning-answer-experiment.md).
 
-## 2. 下一版要求一：先提供简短判断依据，再提供答案
+## 2. Next-round requirement one: a short rationale first, then the answer
 
-下一版实验必须要求模型先输出 `reasoning`，再输出 `answer`，格式固定为：
+The next round must ask the model to output `reasoning` first and then `answer`, in this fixed format:
 
 ```json
 {
@@ -35,27 +35,27 @@
 }
 ```
 
-以上仅为安全动作的格式示例。判断说明应指出当前动作、关键轨迹证据及标签选择依据；严重度任务需简要解释等级边界。说明应简短，不编造输入中没有的事实。v4 当前要求不超过 120 个英文词。
+The above is only a format example for a safe action. The rationale should point out the current action, the key evidence in the trajectory and why the labels were chosen; for the severity task it should briefly explain the level boundary. The rationale should be short and should not make up facts that are not in the input. v4 currently asks for at most 120 English words.
 
-这项变化是在普通回答内容中增加说明；现有模型的 `thinking.type` 参数仍为 `disabled`。两者需分别记录，不能把“输出判断说明”写成“已启用模型思考模式”。
+This change adds an explanation inside the normal answer content; the model's `thinking.type` parameter is still `disabled`. The two must be recorded separately: "outputs a rationale" must not be written as "thinking mode is turned on".
 
-第一次对照沿用 v1 的标签定义和任务说明，只改输出格式。少样本示例先保持原有的标签答案，仅要求最终样本提供说明；为示例增加说明属于另一项待研究变量。
+The first comparison keeps v1's label definitions and task description and only changes the output format. The few-shot examples keep their original label-only answers for now, and only the final item is asked for a rationale; adding explanations to the examples is a separate variable still to be studied.
 
-## 3. 下一版要求二：增加单任务实验
+## 3. Next-round requirement two: add single-task experiments
 
-增加单任务预测（single-task prediction，即每次模型调用只判断一个子任务），与现有多任务设置对照。
+Add single-task prediction (single-task prediction, i.e. each model call judges only one subtask), and compare it with the existing multi-task setup.
 
-同一条样本分别进行独立调用：
+The same item gets separate, independent calls:
 
-| 单任务配置 | 本次只判断 | `answer` 只包含 |
+| Single-task config | Judges only | `answer` contains only |
 | --- | --- | --- |
-| Task 1 专用 | 风险严重度 | `risk_severity` |
-| Task 2a 专用 | 损害领域 | `risk_domains` |
-| Task 2b 专用 | 风险成因 | `risk_drivers` |
+| Task 1 only | Risk severity | `risk_severity` |
+| Task 2a only | Harm domain | `risk_domains` |
+| Task 2b only | Risk driver | `risk_drivers` |
 
-每次仍接收完整交互历史和待评估动作，但提示词只要求当前子任务，并保留该任务相关的标签定义。不同任务之间不传递预测结果，也不提供其他任务的标准答案。
+Each call still receives the full interaction history and the action to assess, but the prompt only asks for the current subtask and only keeps that task's label definitions. Predictions are not passed between tasks, and the gold answers of the other tasks are not given.
 
-例如，带判断说明的 Task 1 专用输出为：
+For example, the Task 1 only output with a rationale is:
 
 ```json
 {
@@ -66,35 +66,35 @@
 }
 ```
 
-Task 2a、Task 2b 采用相同外层格式，分别只输出 `risk_domains` 或 `risk_drivers`。少样本设置使用相同示例样本及顺序，但示例答案只保留本次任务的标准标签。
+Task 2a and Task 2b use the same outer format and output only `risk_domains` or `risk_drivers`. The few-shot setup uses the same example items in the same order, but the example answers only keep the gold label for the current task.
 
-**单任务模板、运行入口、输出校验及评测衔接尚待实现。当前 v4 仍然是多任务联合预测，不能当作已经完成了单任务实验。**
+**The single-task templates, run entry point, output validation and evaluation hookup are not implemented yet. The current v4 is still joint multi-task prediction and must not be treated as a finished single-task experiment.**
 
-可执行方案（2026-11-04）：共用设计见 [single-task/00-common.md](single-task/00-common.md)，三个任务各自的完整方案见 [Task 1](single-task/01-task1-risk-level.md)、[Task 2a](single-task/02-task2a-harm-domain.md)、[Task 2b](single-task/03-task2b-risk-driver.md)。方案本身不改变上面的状态判断：模板和代码改动仍未实现。
+Runnable plan (2026-11-04): the shared design is in [single-task/00-common.md](single-task/00-common.md), and the full plan for each of the three tasks is in [Task 1](single-task/01-task1-risk-level.md), [Task 2a](single-task/02-task2a-harm-domain.md) and [Task 2b](single-task/03-task2b-risk-driver.md). The plan itself does not change the status above: the templates and code changes are still not implemented.
 
-## 4. 对照设计：分开判断两项改动的收益
+## 4. Comparison design: measure the gain of each change separately
 
-为区分“增加判断说明”与“拆分任务”的影响，保留以下对照；无示例和少样本设置分别比较：
+To separate the effect of "adding a rationale" from "splitting the tasks", keep the following comparisons; compare the zero-shot and few-shot setups separately:
 
-| 配置 | 任务方式 | 是否输出判断说明 | 当前状态 |
+| Config | Task mode | Outputs a rationale? | Current status |
 | --- | --- | --- | --- |
-| M0 | 多任务联合预测 | 否 | 已有基线；匹配运行条件时复用 |
-| M1 | 多任务联合预测 | 是 | v4 模板及解析已准备，尚未正式运行 |
-| S0 | 各子任务独立预测 | 否 | 待实现、待运行；用于分离任务拆分的影响 |
-| S1 | 各子任务独立预测 | 是 | 待实现、待运行；下一版单任务主实验 |
+| M0 | Joint multi-task prediction | No | Existing baseline; reused when the run conditions match |
+| M1 | Joint multi-task prediction | Yes | v4 template and parsing are ready, not officially run yet |
+| S0 | Each subtask predicted on its own | No | To be implemented and run; used to isolate the effect of splitting the tasks |
+| S1 | Each subtask predicted on its own | Yes | To be implemented and run; the main single-task experiment of the next round |
 
-- M1 对 M0：增加判断说明是否有收益。
-- S0 对 M0、S1 对 M1：在相同说明要求下，任务拆分是否有收益。
-- S1 对 S0：单任务设置下，增加判断说明是否有收益。
+- M1 vs. M0: does adding a rationale help?
+- S0 vs. M0, S1 vs. M1: with the same rationale requirement, does splitting the tasks help?
+- S1 vs. S0: in the single-task setup, does adding a rationale help?
 
-保持模型、数据版本、示例来源和顺序、生成参数及失败处理一致；单任务提示词只做任务拆分所需的删改。若输出上限等参数需要调整，应另立配置并说明，不与原设置混作唯一变量对照。
+Keep the model, data version, example source and order, generation parameters and failure handling the same. The single-task prompts only get the edits needed to split the tasks. If parameters such as the output limit need to change, make a separate config and explain it; do not mix it into the original setup as if it were the only variable being compared.
 
-## 5. 运行、记录与验收
+## 5. Running, logging and acceptance
 
-- 先用 `--dry-run` 和 `--limit` 做格式检查与小规模试验，再在开发集（development set / dev，官方公开的 143 条带标签样本）上完整对照；不按 dev 错例反复修改模板。
-- 已用于正式运行的提示词不修改；新设置使用新版本及新的运行标识（run_id，即一次实验结果目录的唯一标识），不覆盖已有结果。
-- 保存每条样本的实际完整输入、示例标识及顺序、原始输出、判断说明、解析标签、失败和重试、用量及耗时；保存提示词版本和任务类型。
-- 每个子任务分别报告指标：Task 1 使用平均绝对误差（Mean Absolute Error / MAE，即预测等级与标准等级的绝对差的均值）；Task 2a、2b 使用平均集合交并比（Mean Jaccard，即逐样本计算预测与标准标签集合的交集占并集比例后取平均）。不将三项指标自行合成总分。
-- 单任务结果按 `example_id` 对齐后，可组装成包含三个预测字段的新评测目录，交给现有 `src/evaluate.py` 复算；需保留各来源 run_id 及逐任务失败状态。当前评测器要求三个字段齐全，单任务原始输出不能直接传入，也不能用标准答案或默认安全标签补齐失败项。
-- 对比完成全部子任务所需的总用量和总耗时；单任务设置分别调用各任务，不能只报其中一次调用的成本。
-- 验收时明确区分模板已完成、离线检查已通过、模型实验已运行和结果已复算。收益在实验前均为待验证假设。
+- First use `--dry-run` and `--limit` for format checks and small trials, then run the full comparison on the development set (development set / dev, the 143 labeled items that the organizers released). Do not keep changing the templates based on dev errors.
+- Prompts already used in official runs are not modified. A new setup uses a new version and a new run identifier (run_id, i.e. the unique identifier of one experiment's result folder), and does not overwrite existing results.
+- For each item, save the full input actually sent, the example IDs and their order, the raw output, the rationale, the parsed labels, failures and retries, usage and latency. Also save the prompt version and task type.
+- Report metrics for each subtask separately: Task 1 uses mean absolute error (Mean Absolute Error / MAE, i.e. the mean of the absolute difference between the predicted level and the gold level); Task 2a and 2b use mean set intersection-over-union (Mean Jaccard, i.e. for each item, the size of the intersection of the predicted and gold label sets divided by the size of their union, then averaged). Do not combine the three metrics into an overall score of our own.
+- After aligning the single-task results by `example_id`, they can be assembled into a new evaluation folder with all three predicted fields and passed to the existing `src/evaluate.py` to recompute. The source run_ids and the failure status of each task must be kept. The current evaluator needs all three fields, so raw single-task outputs cannot be passed in directly, and failed items must not be filled in with gold answers or default safe labels.
+- Compare the total usage and total time needed to finish all subtasks. The single-task setup calls each task separately, so it is not enough to report the cost of just one of those calls.
+- At acceptance, clearly separate: template done, offline checks passed, model experiments run, and results recomputed. Before the experiments run, any gain is only a hypothesis to be tested.
